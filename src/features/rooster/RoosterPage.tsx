@@ -63,6 +63,13 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     return there;
   }
 
+  function accept(e: DragEvent, key: string) {
+    if (!drag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (over !== key) setOver(key);
+  }
+
   const p: Planner = {
     roster,
     persons,
@@ -82,12 +89,9 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
       setOver(null);
     },
     target: (key, onDrop) => ({
-      onDragOver: (e) => {
-        if (!drag) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        if (over !== key) setOver(key);
-      },
+      // Both events allow the drop: Chrome decides on entering, so letting go right after entering would lose it.
+      onDragEnter: (e) => accept(e, key),
+      onDragOver: (e) => accept(e, key),
       onDragLeave: (e) => {
         // Moving over a child of the target is not leaving it.
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o));

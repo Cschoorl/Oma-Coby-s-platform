@@ -6,6 +6,7 @@ import type { Lane } from "./roster";
 export type Drag = { kind: "person"; name: string } | { kind: "shift"; id: string };
 
 export interface DropProps {
+  onDragEnter: (e: DragEvent) => void;
   onDragOver: (e: DragEvent) => void;
   onDragLeave: (e: DragEvent) => void;
   onDrop: (e: DragEvent) => void;

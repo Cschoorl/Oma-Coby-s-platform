@@ -1,5 +1,5 @@
 import type { SignupCounts } from "../../data/backend";
-import type { Driving, RoleAvailability, SignupMode, VolunteerRole } from "../../types/dashboard";
+import type { Driving, RoleAvailability, SignupMode, SignupPlanning, VolunteerRole } from "../../types/dashboard";
 import { ACTIVE_ROLES, VOLUNTEER_ROLES } from "../../types/dashboard";
 import { SIGNUP_OPTIONS, optionTime } from "../../config";
 import { countFor, dayKey, staffingStatus, targetFor } from "../../utils/staffing";
@@ -152,6 +152,40 @@ export function toRoles(a: Answers): Record<VolunteerRole, RoleAvailability> {
     result[role] = { wants: days.length > 0, days };
   }
   return result;
+}
+
+/**
+ * A saved signup back into the answers of the conversation ("Mijn aanmelding wijzigen"): per day the moments
+ * they had, so the form shows exactly what was saved. Options that no longer exist in the agenda drop out.
+ */
+export function answersFromSaved(roles: Record<VolunteerRole, RoleAvailability>, planning: SignupPlanning | null): Answers {
+  const wanted = ACTIVE_ROLES.filter((r) => roles[r]?.wants && roles[r].days.length > 0);
+  const parts: Record<string, Part[]> = {};
+  const chosen = new Set<string>();
+  for (const role of wanted) {
+    for (const saved of roles[role].days) {
+      const option = SIGNUP_OPTIONS[role].find((o) => o.toLowerCase() === saved.trim().toLowerCase());
+      if (!option) continue;
+      const day = dayKey(option);
+      chosen.add(day);
+      const part = partOf(role, option);
+      if (part && !(parts[day] ?? []).includes(part)) parts[day] = [...(parts[day] ?? []), part];
+    }
+  }
+  const days = seasonDays()
+    .map((d) => d.key)
+    .filter((d) => chosen.has(d));
+  const mode = planning?.mode ?? "flexibel";
+  return {
+    mode,
+    roles: wanted,
+    days,
+    parts: Object.fromEntries(days.map((d) => [d, PART_ORDER.filter((p) => (parts[d] ?? []).includes(p))])),
+    flexible: mode === "flexibel" ? true : (planning?.flexible ?? null),
+    maxShifts: planning?.maxShifts || null,
+    // Bezorgen was only possible with a licence and car, so a saved bezorger has both.
+    driving: wanted.includes("autokoerier") ? (planning?.driving ?? "auto") : null
+  };
 }
 
 /** Days where at least one task has "weinig" people. */

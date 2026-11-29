@@ -162,6 +162,19 @@ export interface VolunteerSignup {
   times?: Partial<Record<VolunteerRole, string[]>>;
 }
 
+/** A saved signup as "Mijn aanmelding wijzigen" gets it back. */
+export interface SavedSignup {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  city: string;
+  address: string;
+  remark: string;
+  roles: Record<VolunteerRole, RoleAvailability>;
+  planning: SignupPlanning | null;
+}
+
 export interface ReceiptResult {
   fields: ReceiptFields;
   photoUrl: string;
@@ -232,6 +245,10 @@ export interface Backend {
   computeRoute(session: Session, request: RouteRequest): Promise<RouteInfo>;
   /** Saves the signup and mails a confirmation; `mailed` says whether that mail went out. */
   registerVolunteer(signup: VolunteerSignup): Promise<{ mailed: boolean }>;
+  /** Public, with the code from the link in the confirmation: the signup as it was saved, to fill in the form again. */
+  getVolunteerSignup(token: string): Promise<SavedSignup>;
+  /** Public, with that code: changes the signup in its own row (no second row) and mails both sides. */
+  updateVolunteer(token: string, signup: VolunteerSignup): Promise<{ mailed: boolean }>;
   extractReceipt(session: Session, imageBase64: string, mediaType: string): Promise<ReceiptResult>;
   saveCost(session: Session, cost: CostInput): Promise<void>;
   setDelivered(session: Session, orderId: string, delivered: boolean): Promise<SavedVersion | void>;
@@ -487,6 +504,13 @@ function createAppsScriptBackend(url: string): Backend {
       const result = await call<{ mailed?: boolean } | null>("registerVolunteer", { ...signup });
       return { mailed: Boolean(result?.mailed) };
     },
+    async getVolunteerSignup(token) {
+      return call<SavedSignup>("volunteerSignup", { token });
+    },
+    async updateVolunteer(token, signup) {
+      const result = await call<{ mailed?: boolean } | null>("updateVolunteer", { ...signup, token });
+      return { mailed: Boolean(result?.mailed) };
+    },
     async extractReceipt(session, imageBase64, mediaType) {
       return call<ReceiptResult>("extractReceipt", withSession(session, { imageBase64, mediaType }));
     },
@@ -625,6 +649,8 @@ interface DemoStore {
   createdOrders: Order[];
   /** Beheer › Rooster: the planned shifts, and how many people a shift needs where that differs from the default. */
   roster: RosterShift[];
+  /** Demo: the code in the "wijzigen" link per signup (volunteer id). */
+  signupTokens?: Record<string, string>;
   agenda: AgendaSlot[];
 }
 
@@ -1286,9 +1312,10 @@ function createDemoBackend(notice?: string): Backend {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(signup.email.trim())) throw new Error("Vul een geldig e-mailadres in.");
       if (!signup.consent) throw new Error("Geef toestemming voor het bewaren van je gegevens.");
       if (!Object.values(signup.roles).some((r) => r.wants)) throw new Error("Kies minstens één taak waarmee je wilt helpen.");
+      const id = `demo-${Date.now()}`;
       mutate((store) => {
         store.volunteers.push({
-          id: `demo-${Date.now()}`,
+          id,
           createdAt: nowStamp(),
           name: signup.name.trim(),
           address: signup.address.trim(),
@@ -1301,7 +1328,34 @@ function createDemoBackend(notice?: string): Backend {
           planning: signup.planning
         });
       });
-      // Demo: no mail is sent.
+      // Demo: no mail is sent. The code for "wijzigen" goes in the console, so the link can be tried.
+      const token = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      mutate((store) => {
+        store.signupTokens = { ...store.signupTokens, [token]: id };
+      });
+      console.info(`Demo: wijzig deze aanmelding via #/aanmelden?wijzig=${token}`);
+      return { mailed: false };
+    },
+    async getVolunteerSignup(token) {
+      await delay(200);
+      const store = readStore();
+      const v = store.volunteers.find((x) => x.id === store.signupTokens?.[token]);
+      if (!v) throw new Error("Deze link werkt niet (meer). Meld je opnieuw aan.");
+      const [firstName, ...rest] = v.name.split(" ");
+      return { firstName, lastName: rest.join(" "), phone: v.phone, email: v.email, city: v.city, address: v.address ?? "", remark: v.remark, roles: v.roles, planning: v.planning ?? null };
+    },
+    async updateVolunteer(token, signup) {
+      await delay(300);
+      if (!signup.consent) throw new Error("Geef toestemming voor het bewaren van je gegevens.");
+      if (!Object.values(signup.roles).some((r) => r.wants)) throw new Error("Kies minstens één taak waarmee je wilt helpen.");
+      mutate((store) => {
+        const v = store.volunteers.find((x) => x.id === store.signupTokens?.[token]);
+        if (!v) throw new Error("Deze link werkt niet (meer). Meld je opnieuw aan.");
+        Object.assign(v, {
+          name: signup.name.trim(), address: signup.address.trim(), city: signup.city.trim(), phone: signup.phone.trim(), email: signup.email.trim(),
+          roles: signup.roles, remark: signup.remark.trim(), planning: signup.planning
+        });
+      });
       return { mailed: false };
     },
     async extractReceipt() {

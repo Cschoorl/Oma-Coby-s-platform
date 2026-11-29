@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { backend, type SignupCounts } from "../../data/backend";
+import { backend, type SignupCounts, type VolunteerSignup } from "../../data/backend";
 import { dayKey } from "../../utils/staffing";
 import type { VolunteerRole } from "../../types/dashboard";
 import { ACTIVE_ROLES, drivingLabel, maxShiftsLabel, volunteerRoleLabel } from "../../types/dashboard";
@@ -14,7 +14,7 @@ const until = (range: string) => range.replace("–", " tot ");
 const deliveryText = `ca. ${SHIFT_TIMES.autokoerier.ochtend.split("–")[0]} tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}: 's ochtends tot ${SHIFT_TIMES.autokoerier.ochtend.split("–")[1]}, 's middags tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}`;
 
 import { EMAIL_PATTERN as EMAIL, useEmailCheck } from "../../lib/emailCheck";
-import { daysWithChoice, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, rolesOnDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
+import { answersFromSaved, daysWithChoice, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, rolesOnDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
 
 /*
  * The signup as a conversation with Oma Coby. She introduces herself, asks one thing at a time,
@@ -130,7 +130,11 @@ function joinLines(reaction: string | undefined, say: string[]): string[] {
 }
 
 /** Standalone signup page (no login). Saved to the same tab as the Google Form, plus the planning columns. */
-export function SignupPage() {
+/**
+ * `editToken`: the code from "Mijn aanmelding wijzigen" in the confirmation mail (#/aanmelden?wijzig=…). Then the form
+ * opens with what was saved, at the overview, and saving changes that same signup instead of adding one.
+ */
+export function SignupPage({ editToken }: { editToken?: string | null }) {
   const [counts, setCounts] = useState<SignupCounts | null>(null);
   const [a, setA] = useState<Answers>(emptyAnswers);
   const [at, setAt] = useState<StepId>("mode");
@@ -154,18 +158,40 @@ export function SignupPage() {
   const [done, setDone] = useState(false);
   /** Whether the confirmation mail went out; the thank-you screen only promises it when it did. */
   const [mailed, setMailed] = useState(false);
+  const editing = !!editToken;
+  /** While the saved signup is fetched; or why it could not be. */
+  const [loadingSaved, setLoadingSaved] = useState(editing);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const composerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // The agenda decides which days and dagdelen can be chosen; until it arrives the defaults show.
-    backend
+    const agenda = backend
       .getSignupInfo()
       .then((info) => {
         applyAgenda(info.agenda);
         setCounts(info.counts);
       })
       .catch(() => setCounts(null));
-  }, []);
+    if (!editToken) return;
+    // "Mijn aanmelding wijzigen": once the agenda is in (the saved days are matched to it), fill in what was saved.
+    Promise.all([agenda, backend.getVolunteerSignup(editToken)])
+      .then(([, saved]) => {
+        setA(answersFromSaved(saved.roles, saved.planning));
+        setFirstName(saved.firstName);
+        setLastName(saved.lastName);
+        setPhone(saved.phone);
+        setEmail(saved.email);
+        setCity(saved.city);
+        setAddress(saved.address);
+        setRemark(saved.remark);
+        setConsent(true);
+        instant.current = true;
+        setAt("check");
+      })
+      .catch((err) => setSavedError(err instanceof Error ? err.message : "Je aanmelding kon niet worden geladen."))
+      .finally(() => setLoadingSaved(false));
+  }, [editToken]);
 
   const roles = useMemo(() => toRoles(a), [a]);
   const chosenDays = countDays(roles);
@@ -268,7 +294,12 @@ export function SignupPage() {
       answer: () => [`${firstName.trim()} ${lastName.trim()}`.trim(), phone || email].filter(Boolean).join(" · "),
       react: () => `Dankjewel, ${first}!`
     },
-    check: { say: ["Ik zet even op een rijtje wanneer je kunt. Dit is nog geen rooster: dat maak ik later. Klopt dit zo?"], answer: () => "" }
+    check: {
+      say: editing
+        ? ["Hier is je aanmelding zoals ik hem heb. Klik bij een antwoord hierboven op Wijzig om iets aan te passen, en sla het daarna op. Dit is nog geen rooster: dat maak ik later."]
+        : ["Ik zet even op een rijtje wanneer je kunt. Dit is nog geen rooster: dat maak ik later. Klopt dit zo?"],
+      answer: () => ""
+    }
   };
 
   const lines = joinLines(index > 0 ? copy[ids[index - 1]].react?.() : undefined, copy[current].say);
@@ -698,7 +729,8 @@ export function SignupPage() {
     setBusy(true);
     setError(null);
     try {
-      const result = await backend.registerVolunteer({
+      const send = (signup: VolunteerSignup) => (editToken ? backend.updateVolunteer(editToken, signup) : backend.registerVolunteer(signup));
+      const result = await send({
         name: `${firstName.trim()} ${lastName.trim()}`.trim(),
         address,
         city,
@@ -738,15 +770,19 @@ export function SignupPage() {
         </div>
         <div className="grid content-center gap-2 p-5 sm:p-7">
           <h1 className="font-display text-4xl uppercase leading-none tracking-wide text-krent">Dankjewel, {first}!</h1>
-          <p className="text-krent">Fijn dat je wilt helpen. Je zit nu officieel in mijn team. Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster en laat ik je weten waar en wanneer ik je verwacht.</p>
+          <p className="text-krent">
+            {editing
+              ? "Je wijziging staat erin. Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster en laat ik je weten waar en wanneer ik je verwacht."
+              : "Fijn dat je wilt helpen. Je zit nu officieel in mijn team. Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster en laat ik je weten waar en wanneer ik je verwacht."}
+          </p>
           {mailed ? (
             <p className="text-sm text-krent">
-              Ik heb je net een mail gestuurd met alles wat je hebt opgegeven, naar <b>{email.trim()}</b>. Niks gekregen? Kijk even bij je spam.
+              Ik heb je net een mail gestuurd met {editing ? "hoe het nu staat" : "alles wat je hebt opgegeven"}, naar <b>{email.trim()}</b>. Niks gekregen? Kijk even bij je spam.
             </p>
           ) : null}
           <p className="text-sm text-krent">Je rooster en je herinneringen stuur ik vooral via WhatsApp, op {phone.trim()}. Houd je telefoon dus in de gaten.</p>
           <p className="text-sm text-muted">
-            {mailed ? "Iets wijzigen? Antwoord op mijn mail, of mail naar" : "Vragen of iets wijzigen? Mail naar"}{" "}
+            {mailed ? "Nog iets wijzigen? Gebruik de link in mijn mail, of mail naar" : "Vragen of iets wijzigen? Mail naar"}{" "}
             <a className={textAction} href={`mailto:${CONTACT_EMAIL}`}>
               {CONTACT_EMAIL}
             </a>
@@ -758,12 +794,39 @@ export function SignupPage() {
     );
   }
 
+  // "Mijn aanmelding wijzigen": first the saved signup, or why it is not there.
+  if (editing && (loadingSaved || savedError)) {
+    return (
+      <div className="grid gap-4">
+        <h1 className="font-display text-[34px] uppercase leading-none tracking-wide text-krent">Je aanmelding wijzigen</h1>
+        {loadingSaved ? (
+          <Notice>Even je aanmelding opzoeken…</Notice>
+        ) : (
+          <Notice tone="warning">
+            {savedError}{" "}
+            <a className={textAction} href="#/aanmelden">
+              Opnieuw aanmelden
+            </a>
+          </Notice>
+        )}
+      </div>
+    );
+  }
+
   return (
     <form className="grid gap-6" onSubmit={submit}>
       <div className="grid gap-0.5">
-        <p className={fieldLabel}>Vrijwilligers gezocht</p>
+        <p className={fieldLabel}>{editing ? "Je aanmelding" : "Vrijwilligers gezocht"}</p>
         <h1 className="font-display text-[34px] uppercase leading-none tracking-wide text-krent">
-          Help je <span className="text-feest">mee</span>?
+          {editing ? (
+            <>
+              Iets <span className="text-feest">wijzigen</span>?
+            </>
+          ) : (
+            <>
+              Help je <span className="text-feest">mee</span>?
+            </>
+          )}
         </h1>
       </div>
 
@@ -815,12 +878,13 @@ export function SignupPage() {
                 ) : (
                   <span />
                 )}
+                {/* Own keys: otherwise React turns the clicked Verder into the submit button mid-click, and the form sends at once. */}
                 {current === "check" ? (
-                  <button type="submit" className={primaryButton} disabled={busy || !consent}>
-                    {busy ? "Versturen…" : "Aanmelden"}
+                  <button key="submit" type="submit" className={primaryButton} disabled={busy || !consent}>
+                    {busy ? "Versturen…" : editing ? "Wijziging opslaan" : "Aanmelden"}
                   </button>
                 ) : view.next ? (
-                  <button type="button" className={primaryButton} disabled={!view.next.ready} onClick={() => (view.next?.onNext ?? advance)()}>
+                  <button key="next" type="button" className={primaryButton} disabled={!view.next.ready} onClick={() => (view.next?.onNext ?? advance)()}>
                     {view.next.label ?? "Verder"}
                   </button>
                 ) : null}

@@ -167,7 +167,7 @@ function App() {
   };
 
   if (ORDER_FORM_ONLY) return simpleShell(<BusinessOrderPage />, "xl", <LangSwitch />);
-  if (route.path === "/aanmelden") return simpleShell(<SignupPage />);
+  if (route.path === "/aanmelden") return simpleShell(<SignupPage key={route.params.get("wijzig") ?? ""} editToken={route.params.get("wijzig")} />);
   if (route.path === "/bestellen") return simpleShell(<BusinessOrderPage />, "xl", <LangSwitch />);
   if (route.path === "/wall-of-fame") {
     // ?embed=1: only the wall, for an iframe on the website.

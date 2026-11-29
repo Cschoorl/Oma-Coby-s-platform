@@ -38,8 +38,26 @@ De aanmelding (`#/aanmelden`, `src/features/volunteers/SignupPage.tsx`) is een g
 - **Geen verspringen na Wijzig.** Na het wijzigen van taken blijven de momenten staan die bij je taken horen; nieuwe
   momenten staan uit. Haal je bij "wat wil je doen" een taak weg waardoor een dag geen moment meer heeft, dan zegt
   Oma welke dagen wegvallen.
-- **Nog open:** zelf je aanmelding wijzigen (een link in de bevestigingsmail). Tot dan meldt iemand zich opnieuw aan
-  en staat hij er twee keer in; planning@ ruimt dat op.
+- **Zelf je aanmelding wijzigen.** Zie hieronder.
+
+## Mijn aanmelding wijzigen
+
+Elke nieuwe aanmelding krijgt een geheime **wijzigcode** (32 tekens) in de kolom *Wijzigcode* van het tabblad
+Formulierreacties 1. De bevestigingsmail heeft een persoonlijke link: `…/#/aanmelden?wijzig=<code>`.
+
+- De link opent hetzelfde gesprek met Oma, met alles al ingevuld, bij het overzicht. Met *Wijzig* pas je elk antwoord
+  aan; *Wijziging opslaan* schrijft over **dezelfde regel** (geen tweede regel). De tijdstempel van de eerste aanmelding
+  blijft staan; de kolom *Gewijzigd op* krijgt de tijd van de wijziging.
+- Daarna krijgt de vrijwilliger een mail "Je wijziging is binnen" (weer met de link) en planning@ een mail "Gewijzigd:
+  …" met wat het nu is en wat het was.
+- De code staat alleen in de mail aan de vrijwilliger, nooit in de melding aan planning@ of in het dashboard. Het
+  adres van de link komt uit de instellingen (`vrijwilligers_link`, anders `CONFIG.VOLUNTEERS_SIGNUP_URL`), nooit uit
+  wat het formulier meestuurt.
+- Een onbekende of oude link geeft "Deze link werkt niet (meer)" met een knop om opnieuw aan te melden.
+- **Aanmeldingen van vóór 29 november hebben geen code** en dus geen link. Die mensen wijzigen nog via een antwoord op
+  de mail; planning@ past de regel dan met de hand aan.
+- Script: `volunteerSignup` en `updateVolunteer` (openbaar, alleen met een geldige code), `volunteerValues_`,
+  `writeVolunteerRow_` en `findVolunteerByToken_`.
 
 ## Seizoen 2026 (wijzigingen 26 november)
 

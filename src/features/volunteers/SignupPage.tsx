@@ -28,6 +28,9 @@ import { daysWithChoice, emptyAnswers, eventOn, labelQuietDays, neediestFor, opt
 type StepId = "mode" | "roles" | "license" | "days" | "parts" | "dayroles" | "flexible" | "max" | "contact" | "check";
 
 const partLabel: Record<Part, string> = { vroeg: "Vroeg", ochtend: "Ochtend", middag: "Middag", evenement: "Evenement", avond: "Avond" };
+/** On the days step: they need not be free all day, the times come next. */
+const TWO_STEPS = "Je hoeft niet de hele dag te kunnen: in de volgende stap kies je per dag de momenten.";
+
 /** After choosing tasks a moment is a dienst of that task: "Inpakken 7:00–9:30", not "Vroeg". */
 const taskPartLabel: Record<Part, string> = { vroeg: "Inpakken", ochtend: "Bezorgen", middag: "Bezorgen", evenement: "Oliebollenbar", avond: "Oliebollenbar" };
 
@@ -102,7 +105,8 @@ function stepIds(a: Answers, chosenDays: number): StepId[] {
   if (a.mode === "taak") {
     // The days once, for all their tasks together; then per day the diensten of those tasks, each with its time.
     ids.push("roles", ...license, ...flexible, "days");
-    if (!barOnly(a)) ids.push("parts");
+    // Only days where their tasks have more than one moment are asked; a day with one moment counts as a whole.
+    if (a.days.some((d) => partsOnDay(d, a.roles).length > 1)) ids.push("parts");
   } else {
     ids.push("days");
     // Only a question on days with more than one shift; with one morning shift there is nothing to ask.
@@ -182,8 +186,10 @@ export function SignupPage() {
   /** With a task in mind the days and moments are those of their tasks; otherwise of the whole season. */
   const byTask = a.mode === "taak";
   const scope = byTask ? a.roles : ACTIVE_ROLES;
-  /** The days whose moments are asked: with a task every day (they see their diensten), else only days with a choice. */
-  const partDays = byTask ? a.days : daysWithChoice(a.days);
+  /** The days whose moments are asked: only days with more than one moment (of their tasks, when they chose tasks). */
+  const partDays = byTask ? a.days.filter((d) => partsOnDay(d, a.roles).length > 1) : daysWithChoice(a.days);
+  /** Whether the days step is followed by a moments step at all: not when their tasks have one moment a day. */
+  const momentsFollow = byTask ? seasonDays(a.roles).some((d) => partsOnDay(d.key, a.roles).length > 1) : true;
   const momentLabel = (p: Part) => (byTask ? taskPartLabel[p] : partLabel[p]);
 
   /*
@@ -193,7 +199,10 @@ export function SignupPage() {
   const copy: Record<StepId, { say: string[]; answer: () => string; react?: () => string | undefined }> = {
     mode: {
       // Opening: who she is (and that she is digital), what this is, how long; then straight to the first question.
-      say: ["Hoi! Oma Coby hier, nou ja, mijn digitale versie. Een paar korte vragen en ik weet waar ik je kan gebruiken.", "Weet je al wanneer je kunt, of wat je wilt doen?"],
+      say: [
+        "Hoi! Oma Coby hier, nou ja, mijn digitale versie. Een paar korte vragen over wanneer je kunt. Het rooster maak ik later; dan hoor je van mij waar en wanneer ik je verwacht.",
+        "Weet je al wanneer je kunt, of wat je wilt doen?"
+      ],
       answer: () => modeLabel[a.mode ?? "flexibel"],
       react: () => (a.mode === "flexibel" ? "Daar word ik blij van!" : undefined)
     },
@@ -213,10 +222,10 @@ export function SignupPage() {
         barOnly(a)
           ? "De Oliebollenbar staat op een paar evenementen en pick-ups. Bij elk zie je hoe laat ik je nodig heb, inclusief opbouwen en opruimen. Waar kun je bij zijn? Meer dan één mag: hoe meer, hoe liever."
           : byTask
-            ? `${a.roles.length === 1 && a.roles[0] === "inpakken" ? `Inpakken doen we van ${until(SHIFT_TIMES.inpakken)} in Aalsmeer. ` : ""}Op welke dagen kun je?${a.roles.includes("oliebollenbar") ? " Bij de dagen met een evenement of pick-up van de Oliebollenbar staat dat erbij." : ""}`
+            ? `${a.roles.length === 1 && a.roles[0] === "inpakken" ? `Inpakken doen we van ${until(SHIFT_TIMES.inpakken)} in Aalsmeer. ` : ""}Op welke dagen kun je?${a.roles.includes("oliebollenbar") ? " Bij de dagen met een evenement of pick-up van de Oliebollenbar staat dat erbij." : ""}${momentsFollow ? ` ${TWO_STEPS}` : ""}`
             : a.mode === "dag"
-              ? "Op welke dagen kun je?"
-              : "Welke dagen ben je beschikbaar? Hoe meer dagen, hoe makkelijker ik je ergens kwijt kan."
+              ? `Op welke dagen kun je? ${TWO_STEPS}`
+              : `Welke dagen ben je beschikbaar? Hoe meer dagen, hoe makkelijker ik je ergens kwijt kan. ${TWO_STEPS}`
       ],
       answer: () => listOrCount(a.days.map(dayLabel), "dagen"),
       react: () => (byTask && a.days.length >= 3 ? "Wat een toppertje." : undefined)
@@ -224,14 +233,13 @@ export function SignupPage() {
     parts: {
       say: [
         byTask
-          ? // One dienst, more on one day, or more days: the sentence follows what is on screen.
-            `${a.days.reduce((n, d) => n + partsOnDay(d, scope).length, 0) === 1 ? "Dit is je dienst op die dag" : a.days.length === 1 ? "Dit zijn je diensten op die dag" : "Dit zijn je diensten op die dagen"}, met de tijd erbij. Alles staat aan; vink uit wat niet lukt.`
-          : "Op een dag zijn er een paar momenten, elk met een eigen tijd. Alles staat aan; vink uit wat niet lukt."
+          ? `Zo laat heb ik je nodig${a.days.length === 1 ? " op die dag" : " op die dagen"}. Klik de momenten aan waarop je kunt.`
+          : "Op een dag zijn er een paar momenten, elk met een eigen tijd. Klik per dag de momenten aan waarop je kunt."
       ],
       answer: () => {
         const chosen = partDays.filter((d) => (a.parts[d] ?? []).length > 0);
         const count = chosen.reduce((n, d) => n + (a.parts[d] ?? []).length, 0);
-        if (chosen.length > 3) return `${count} ${byTask ? "diensten" : "momenten"} op ${chosen.length} dagen`;
+        if (chosen.length > 3) return `${count} momenten op ${chosen.length} dagen`;
         return chosen.map((d) => `${dayLabel(d)}: ${(a.parts[d] ?? []).map((p) => (byTask && (p === "ochtend" || p === "middag") ? `bezorgen ${p}` : momentLabel(p).toLowerCase())).join(" en ")}`).join(", ");
       }
     },
@@ -260,7 +268,7 @@ export function SignupPage() {
       answer: () => [`${firstName.trim()} ${lastName.trim()}`.trim(), phone || email].filter(Boolean).join(" · "),
       react: () => `Dankjewel, ${first}!`
     },
-    check: { say: ["Ik zet het even op een rijtje. Klopt dit zo?"], answer: () => "" }
+    check: { say: ["Ik zet even op een rijtje wanneer je kunt. Dit is nog geen rooster: dat maak ik later. Klopt dit zo?"], answer: () => "" }
   };
 
   const lines = joinLines(index > 0 ? copy[ids[index - 1]].react?.() : undefined, copy[current].say);
@@ -306,20 +314,22 @@ export function SignupPage() {
     // "Zet me maar in": open to every task on their days, unless they untick one.
     if (after.mode === "flexibel" && after.roles.length === 0 && after.days.length > 0) after.roles = rolesOnDays(after.days).filter((r) => !(r === "autokoerier" && after.driving === "nee"));
     if (after.mode === "taak") {
-      // Only days their tasks have, and per day the diensten of those tasks: all ticked until they untick one.
+      // Only days their tasks have. Per day the moments of those tasks start unticked: they click what they can.
+      // What they ticked before stays ticked, as long as it is still a moment of their tasks.
       const valid = seasonDays(after.roles).map((d) => d.key);
       after.days = after.days.filter((d) => valid.includes(d));
+      // A day with one moment of their tasks is not asked: that moment counts. It is kept, so adding a task
+      // later (inpakken, then bezorgen too) still has inpakken ticked on that day.
       after.parts = Object.fromEntries(
         after.days.map((d) => {
           const on = partsOnDay(d, after.roles);
-          const had = after.parts[d];
-          return [d, had ? on.filter((p) => had.includes(p)) : on];
+          return [d, on.length === 1 ? on : on.filter((p) => (after.parts[d] ?? []).includes(p))];
         })
       );
     } else {
-      // Days with more than one shift start with all of them ticked; untick what does not fit.
+      // Days with more than one moment start with none ticked; a day they chose before keeps what they ticked.
       const open = daysWithChoice(after.days).filter((d) => !after.parts[d]);
-      if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => [d, partsOnDay(d)])) };
+      if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => [d, [] as Part[]])) };
     }
     setA(after);
     setError(null);
@@ -390,8 +400,8 @@ export function SignupPage() {
         };
       case "roles":
         return {
-          // Other tasks, other diensten: every dienst of the new choice starts ticked again.
-          content: <RolePicker roles={offeredRoles(a)} value={a.roles} onChange={(change) => setA((prev) => ({ ...prev, roles: change(prev.roles), parts: {} }))} />,
+          // Other tasks: the next step keeps the moments that still belong to them, the new ones start unticked.
+          content: <RolePicker roles={offeredRoles(a)} value={a.roles} onChange={(change) => setA((prev) => ({ ...prev, roles: change(prev.roles) }))} />,
           next: { ready: a.roles.length > 0 }
         };
       case "license":
@@ -439,6 +449,7 @@ export function SignupPage() {
       }
       case "parts": {
         const choice = partDays;
+        const missing = choice.filter((d) => (a.parts[d] ?? []).length === 0);
         // They chose the bar too, but none of their days has an event: say so, or the bar silently drops out.
         const noEvent = byTask && a.roles.includes("oliebollenbar") && !a.days.some((d) => eventOn(d));
         return {
@@ -471,19 +482,31 @@ export function SignupPage() {
                   Op deze dagen staat de Oliebollenbar nergens. Wil je daar ook helpen? Kies dan bij de vorige vraag een dag waar "evenement" bij staat.
                 </p>
               ) : null}
-              {byTask ? null : <p className="text-xs text-muted">Kun je op een dag toch niet? Haal die dag dan weg bij de vorige vraag.</p>}
+              {missing.length > 0 ? (
+                <p className="text-xs text-muted">
+                  Nog geen moment gekozen bij {missing.map(dayLabel).join(", ")}. Kun je op een dag toch niet? Haal die dag dan weg bij de vorige vraag.
+                </p>
+              ) : null}
             </div>
           ),
-          // With a task in mind a dienst may be unticked as long as one is left; else every day keeps a moment.
-          next: { ready: byTask ? chosenDays > 0 : choice.every((d) => (a.parts[d] ?? []).length > 0) }
+          // Every chosen day needs a moment, or it would silently drop out of their signup.
+          next: { ready: missing.length === 0 }
         };
       }
       case "dayroles": {
         const available = offered(a.days);
+        // Days that have a moment ticked but none for the tasks they now keep: those would drop out unnoticed.
+        const kept = new Set(ACTIVE_ROLES.filter((r) => a.roles.includes(r)).flatMap((r) => optionsFor(r, a.days, a.parts).map(dayKey)));
+        const lost = a.roles.length > 0 ? a.days.filter((d) => !kept.has(d)) : [];
         return {
           content: (
             <div className="grid gap-2">
               <RolePicker roles={available} value={a.roles} onChange={(change) => setA((prev) => ({ ...prev, roles: change(prev.roles) }))} />
+              {lost.length > 0 ? (
+                <p className="text-xs text-muted">
+                  Let op: zo vallen {lost.map(dayLabel).join(", ")} weg, want op de momenten die je daar koos is alleen een andere taak.
+                </p>
+              ) : null}
               {a.mode === "dag" && a.roles.length < available.length ? (
                 <button type="button" className={`${textAction} justify-self-start text-sm`} onClick={() => advance({ roles: available })}>
                   Maakt niet uit, alles is goed
@@ -631,7 +654,7 @@ export function SignupPage() {
                   <dd className="break-all text-krent">{email.trim()}</dd>
                 </div>
                 <div className="grid gap-0.5 sm:grid-cols-[130px_minmax(0,1fr)]">
-                  <dt className="font-bold text-krent">Planning</dt>
+                  <dt className="font-bold text-krent">Indelen</dt>
                   <dd className="text-krent">
                     {flexibleNow ? "Mag ingedeeld worden waar het nodig is" : "Alleen wat ik koos"} · maximaal {maxShiftsLabel(maxShifts)}
                   </dd>
@@ -929,6 +952,12 @@ function ChipGrid({
             {item.sub ? <span className={`block text-[11px] font-normal ${on ? "text-meel/80" : "text-muted"}`}>{item.sub}</span> : null}
             {item.time ? <span className={`block text-[11px] font-bold tabular-nums ${on ? "text-meel" : "text-krent"}`}>{item.time}</span> : null}
             {item.mark ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-feest" aria-hidden="true" /> : null}
+            {/* Ticked: a check in the corner, so "on" never depends on reading the colour alone. */}
+            {on ? (
+              <svg className="absolute bottom-1 right-1 h-3.5 w-3.5 text-meel" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : null}
           </button>
         );
       })}

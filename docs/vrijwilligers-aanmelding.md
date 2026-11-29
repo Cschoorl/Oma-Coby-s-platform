@@ -8,7 +8,7 @@ De aanmelding (`#/aanmelden`, `src/features/volunteers/SignupPage.tsx`) is een g
   opnieuw, waardoor je na "9 en 10 december" voor het inpakken alsnog alle evenementen van de Oliebollenbar kreeg en
   nergens een inpakdienst zag. Nu kies je na je taken één keer je dagen en zie je daarna per dag je diensten met de
   tijd erbij: *Inpakken 7:00–9:30*, *Bezorgen ochtend/middag* en op evenementdagen *Oliebollenbar* met het evenement.
-  Alles staat aan; je vinkt uit wat niet lukt. Het is dezelfde opzet als bij *Ik ben flexibel*.
+  Sinds 29 november staat alles eerst uit en klik je aan wanneer je kunt (zie hieronder). Het is dezelfde opzet als bij *Ik ben flexibel*.
 - **Alleen de Oliebollenbar.** Dan zijn de evenementen zelf de keuze (naam en tijd per evenement) en volgt er geen
   vraag per dag.
 - **Evenementdagen herkenbaar.** In de dagenlijst staat "evenement" bij de dagen waarop de Oliebollenbar ergens staat.
@@ -20,6 +20,26 @@ De aanmelding (`#/aanmelden`, `src/features/volunteers/SignupPage.tsx`) is een g
   kolommen "20 NaN". En een evenement met een komma in de naam ("Olieborrel, Het Amstelhuis") kwam in twee helften
   terug. Het Apps Script schrijft de dagen nu als tekst en splitst niet meer binnen haakjes; de app herstelt bestaande
   rijen zelf (`src/lib/volunteerDays.ts`). **Het Apps Script moet hiervoor opnieuw worden geplaatst.**
+
+## Feedback van Mark, Mies en Paul, 29 november
+
+- **Eerst dagen, dan tijden.** Bij de dagen dachten mensen dat ze de hele dag moesten kunnen, en lieten ze een dag weg
+  als ze 's avonds niet konden. Nu zegt Oma bij de dagen: "Je hoeft niet de hele dag te kunnen: in de volgende stap
+  kies je per dag de momenten." Die zin staat er alleen als er ook echt een volgende stap komt.
+- **Beschikbaarheid, geen rooster.** Mensen lazen wat ze invulden als hun planning. Oma zegt nu bij de opening en bij
+  het overzicht dat het rooster later komt. "Diensten" heet in het formulier overal "momenten waarop je kunt", en het
+  kopje "Planning" in het overzicht heet nu "Indelen".
+- **Momenten staan eerst uit.** Alles stond aan, en wie erop klikte vinkte juist uit (Paul vinkte zo zijn ochtend
+  weg). Nu staat alles uit en klik je aan wanneer je kunt. Een aangeklikt blokje krijgt een vinkje rechtsonder.
+  Elke gekozen dag moet minstens één moment hebben; anders blijft Verder grijs en zegt Oma bij welke dag het nog
+  ontbreekt. Zo valt een dag nooit stilletjes weg.
+- **Eén moment op een dag: geen vraag.** Koos je alleen inpakken, dan is er per dag één moment en hoef je niets aan
+  te klikken. Voeg je daarna met "Wijzig" bezorgen toe, dan blijft inpakken op die dagen aangevinkt.
+- **Geen verspringen na Wijzig.** Na het wijzigen van taken blijven de momenten staan die bij je taken horen; nieuwe
+  momenten staan uit. Haal je bij "wat wil je doen" een taak weg waardoor een dag geen moment meer heeft, dan zegt
+  Oma welke dagen wegvallen.
+- **Nog open:** zelf je aanmelding wijzigen (een link in de bevestigingsmail). Tot dan meldt iemand zich opnieuw aan
+  en staat hij er twee keer in; planning@ ruimt dat op.
 
 ## Seizoen 2026 (wijzigingen 26 november)
 
@@ -76,7 +96,7 @@ Bestellingen worden vóór twaalf uur bezorgd. Er is dus één ochtenddienst per
 
 De fietskoerier doet niet meer mee. De taak bestaat nog in de code (`VolunteerRole`), omdat aanmeldingen van vorig jaar hem hebben. Aanmelden, bezetting en totalen gebruiken alleen `ACTIVE_ROLES`. De agenda biedt hem ook niet meer aan als hij er nog in staat.
 
-Heeft een dag toch meer dan één dienst in de Agenda (bijvoorbeeld de bar 's middags en 's avonds), dan vraagt Oma per dag wanneer je kunt. Daarbij staat alles eerst aan en vink je uit wat niet past. Dagen met één dienst krijgen die vraag niet.
+Heeft een dag toch meer dan één dienst in de Agenda (bijvoorbeeld de bar 's middags en 's avonds), dan vraagt Oma per dag wanneer je kunt. Daarbij staat alles eerst uit en klik je aan wanneer je kunt (zie hieronder). Dagen met één moment krijgen die vraag niet.
 
 ## Het gesprek
 

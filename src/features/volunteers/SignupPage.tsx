@@ -14,7 +14,7 @@ const until = (range: string) => range.replace("–", " tot ");
 const deliveryText = `ca. ${SHIFT_TIMES.autokoerier.ochtend.split("–")[0]} tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}: 's ochtends tot ${SHIFT_TIMES.autokoerier.ochtend.split("–")[1]}, 's middags tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}`;
 
 import { EMAIL_PATTERN as EMAIL, useEmailCheck } from "../../lib/emailCheck";
-import { answersFromSaved, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, rolesOnDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
+import { answersFromSaved, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
 
 /*
  * The signup as a conversation with Oma Coby. She introduces herself, asks one thing at a time,
@@ -65,11 +65,13 @@ function countDays(roles: ReturnType<typeof toRoles>): number {
 }
 
 /**
- * The tasks they could be asked for: this season's that have moments (the bar only once it has event days),
- * on their days when they chose days, and no bezorgen without a licence and car.
+ * The tasks they could be asked for: this season's that have moments (the bar only once it has event days); with
+ * days in mind only the tasks of the moments they ticked (vroeg is inpakken, ochtend and middag bezorgen, an event
+ * the bar); and no bezorgen without a licence and car.
  */
 function offeredRoles(a: Answers): VolunteerRole[] {
-  return (a.mode === "taak" ? ACTIVE_ROLES.filter((r) => SIGNUP_OPTIONS[r].length > 0) : rolesOnDays(a.days)).filter((r) => !(r === "autokoerier" && a.driving === "nee"));
+  const roles = a.mode === "taak" ? ACTIVE_ROLES.filter((r) => SIGNUP_OPTIONS[r].length > 0) : ACTIVE_ROLES.filter((r) => optionsFor(r, a.days, a.parts).length > 0);
+  return roles.filter((r) => !(r === "autokoerier" && a.driving === "nee"));
 }
 
 /** They chose every task there is: "somewhere else" does not exist, so they can be put wherever it is busy. */
@@ -112,7 +114,10 @@ function stepIds(a: Answers, chosenDays: number): StepId[] {
     // Every chosen day is shown with its moments and times, also a day with one (zo 20 dec: only the event), so
     // they see what they chose and when.
     if (a.days.some((d) => partsOnDay(d).length > 0)) ids.push("parts");
-    ids.push("dayroles", ...license, ...flexible);
+    // The moments already say the task. Only when they fit more than one task (or none is chosen yet) does she ask.
+    const fit = offeredRoles(a);
+    if (fit.length > 1 || (a.roles.length === 0 && fit.length > 0)) ids.push("dayroles");
+    ids.push(...license, ...flexible);
   }
   // With one day the maximum is that day; no need to ask.
   if (chosenDays > 1) ids.push("max");
@@ -204,7 +209,6 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
   const current = ids[index];
   const first = firstName.trim().split(" ")[0];
   /** "Zet me maar in" and "Maakt niet uit" offer every task on their days, but no bezorgen without a licence. */
-  const offered = (list: string[]) => rolesOnDays(list).filter((r) => !(r === "autokoerier" && a.driving === "nee"));
   /** Whether they may be put where it is busy: asked, or answered by how they signed up. */
   const flexibleNow = a.mode === "flexibel" || openToAll(a) || a.flexible === true;
 
@@ -259,7 +263,10 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
     },
     parts: {
       say: [
-        byTask
+        // Back here after "geen rijbewijs én auto" with only bezorg-moments: the other moments are other tasks.
+        !byTask && bounced && a.driving === "nee"
+          ? "Zonder rijbewijs én auto lukt bezorgen helaas niet. Kies dan een ander moment: vroeg is inpakken, een evenement is de Oliebollenbar."
+          : byTask
           ? `Zo laat heb ik je nodig${a.days.length === 1 ? " op die dag" : " op die dagen"}. Klik de momenten aan waarop je kunt.`
           : partDays.some((d) => partsOnDay(d).length > 1)
             ? "Op een dag zijn er een paar momenten, elk met een eigen tijd. Klik per dag de momenten aan waarop je kunt."
@@ -279,7 +286,7 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
         : a.mode === "dag"
           ? [a.days.length === 1 ? "En wat wil je die dag doen?" : "En wat wil je op die dagen doen?"]
           : ["Ik heb je bij alles ingevuld. Haal weg wat je niet kunt of wilt."],
-      answer: () => (a.mode === "dag" && a.roles.length === offered(a.days).length ? "Maakt niet uit" : a.roles.map((r) => volunteerRoleLabel[r]).join(", "))
+      answer: () => (a.mode === "dag" && a.roles.length === offeredRoles(a).length ? "Maakt niet uit" : a.roles.map((r) => volunteerRoleLabel[r]).join(", "))
     },
     flexible: {
       // Names their task, so it is clear what "ergens anders" is measured against.
@@ -346,8 +353,6 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
   /** Next step, worked out from the answers as they will be after this change. */
   function advance(next: Partial<Answers> = {}) {
     const after = { ...a, ...next };
-    // "Zet me maar in": open to every task on their days, unless they untick one.
-    if (after.mode === "flexibel" && after.roles.length === 0 && after.days.length > 0) after.roles = rolesOnDays(after.days).filter((r) => !(r === "autokoerier" && after.driving === "nee"));
     if (after.mode === "taak") {
       // Only days their tasks have. Per day the moments of those tasks start unticked: they click what they can.
       // What they ticked before stays ticked, as long as it is still a moment of their tasks.
@@ -366,6 +371,12 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
       // the day was choosing it). A day they chose before keeps what they ticked.
       const open = after.days.filter((d) => !after.parts[d]);
       if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => { const on = partsOnDay(d); return [d, on.length === 1 ? on : ([] as Part[])]; })) };
+      // Once the days or moments change, the tasks follow them: "flexibel" and a single fitting task get exactly
+      // the tasks of their moments; otherwise what they chose stays, as far as it still fits.
+      if (current === "days" || current === "parts") {
+        const fit = offeredRoles(after);
+        after.roles = after.mode === "flexibel" || fit.length === 1 ? fit : after.roles.filter((r) => fit.includes(r));
+      }
     }
     setA(after);
     setError(null);
@@ -373,7 +384,8 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
     // No licence and bezorgen was their only task: back to choosing what they would like to do.
     if (after.roles.length === 0 && current === "license") {
       setBounced(true);
-      setAt(after.mode === "taak" ? "roles" : "dayroles");
+      // With days in mind: choose another task if their moments have one, else other moments.
+      setAt(after.mode === "taak" ? "roles" : offeredRoles(after).length > 0 ? "dayroles" : "parts");
       return;
     }
     // The licence step leaves the list once bezorgen is gone, so continue from where it stood.
@@ -526,11 +538,12 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
             </div>
           ),
           // Every chosen day needs a moment, or it would silently drop out of their signup.
-          next: { ready: missing.length === 0 }
+          // Without a licence and car, ochtend and middag alone are no task: they need another moment too.
+          next: { ready: missing.length === 0 && (byTask || offeredRoles(a).length > 0) }
         };
       }
       case "dayroles": {
-        const available = offered(a.days);
+        const available = offeredRoles(a);
         // Days that have a moment ticked but none for the tasks they now keep: those would drop out unnoticed.
         const kept = new Set(ACTIVE_ROLES.filter((r) => a.roles.includes(r)).flatMap((r) => optionsFor(r, a.days, a.parts).map(dayKey)));
         const lost = a.roles.length > 0 ? a.days.filter((d) => !kept.has(d)) : [];

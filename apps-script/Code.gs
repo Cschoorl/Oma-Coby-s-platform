@@ -87,6 +87,8 @@ const CONFIG = {
    * Instelling: vrijwilligers_afzender.
    */
   VOLUNTEERS_FROM: 'planning@omacobysoliebollenbar.nl',
+  /** De aanmeldpagina; de link "Mijn aanmelding wijzigen" in de bevestiging wijst hierheen. Instelling: vrijwilligers_link. */
+  VOLUNTEERS_SIGNUP_URL: 'https://cschoorl.github.io/Oma-Coby-s-platform/#/aanmelden',
   /**
    * Dagelijkse roostermail aan de planner: wie er binnenkort een dienst heeft, met telefoonnummer en een klaargezet
    * WhatsApp-bericht. Alles is te overschrijven in het tabblad Instellingen:
@@ -218,6 +220,9 @@ const CONFIG = {
     oliebollenbar: ['wil je helpen in de oliebollenbar'],
     oliebollenbarDays: ['op welke dag(en) wil je helpen in de oliebollenbar'],
     remark: ['wil je nog iets kwijt'],
+    // The secret in the "Mijn aanmelding wijzigen" link, and when it was last changed that way.
+    token: ['wijzigcode'],
+    changedAt: ['gewijzigd op'],
     address: ['adres', 'straat + huisnummer'],
     // From the step-by-step signup on the platform; the old Google Form has none of these.
     mode: ['hoe aangemeld'],
@@ -246,7 +251,9 @@ const EXTRA_VOLUNTEER_HEADERS = {
   flexible: 'Mag ingedeeld worden waar nodig',
   maxShifts: 'Maximaal aantal dagen',
   driving: 'Rijbewijs',
-  reminder: 'Herinnering 24 uur van tevoren'
+  reminder: 'Herinnering 24 uur van tevoren',
+  token: 'Wijzigcode',
+  changedAt: 'Gewijzigd op'
 };
 
 /** How the planning answers read in the sheet, and back. */
@@ -343,6 +350,9 @@ const PERMISSIONS = {
   extractReceipt: ['beheer', 'inpakker', 'bezorger'],
   saveCost: ['beheer', 'inpakker', 'bezorger'],
   registerVolunteer: ['public'],
+  // With the secret from the link in the confirmation: read and change one's own signup.
+  volunteerSignup: ['public'],
+  updateVolunteer: ['public'],
   login: ['public'],
   setDelivered: ['beheer', 'bezorger'],
   reviewCost: ['beheer'],
@@ -836,66 +846,41 @@ const HANDLERS = {
     return info;
   },
   registerVolunteer: function (body) {
-    const name = String(body.name || '').trim();
-    const phone = String(body.phone || '').trim();
-    const email = String(body.email || '').trim();
-    if (!name) throw new Error('Vul je naam in.');
-    // Naam, telefoon en e-mail zijn alle drie verplicht: rooster en herinneringen gaan via WhatsApp, de mail is de reserve.
-    if (!phone) throw new Error('Vul je telefoonnummer in.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error('Vul een geldig e-mailadres in.');
-    if (!body.consent) throw new Error('Geef toestemming voor het bewaren van je gegevens.');
-    const roles = body.roles || {};
-    const wantsSomething = VOLUNTEER_ROLES.some(function (r) { return roles[r] && roles[r].wants; });
-    if (!wantsSomething) throw new Error('Kies minstens één taak waarmee je wilt helpen.');
-
-    const values = { timestamp: new Date(), name: name, address: String(body.address || '').trim(), city: String(body.city || '').trim(), phone: phone, email: email, remark: String(body.remark || '').slice(0, 1000) };
-    VOLUNTEER_ROLES.forEach(function (role) {
-      const r = roles[role] || {};
-      values[role] = r.wants ? 'Ja' : 'Nee';
-      values[role + 'Days'] = r.wants ? (r.days || []).map(String).join(', ') : '';
-    });
-    values.cargoBike = roles.fietskoerier && roles.fietskoerier.wants ? (body.cargoBike ? 'Ja' : 'Nee') : '';
-    const planning = body.planning || null;
-    if (planning) {
-      values.mode = PLANNING_TEXT.mode[planning.mode] || '';
-      values.flexible = planning.flexible ? 'Ja' : 'Nee';
-      const max = Math.round(Number(planning.maxShifts));
-      values.maxShifts = max > 0 ? max + (max === 1 ? ' dag' : ' dagen') : '';
-      values.driving = PLANNING_TEXT.driving[planning.driving] || '';
-      values.reminder = PLANNING_TEXT.reminder[planning.reminder] || '';
-    }
-
+    const values = volunteerValues_(body);
+    values.timestamp = new Date();
+    // The secret for "Mijn aanmelding wijzigen": only in the mail to the volunteer, never in the dashboard.
+    values.token = Utilities.getUuid().replace(/-/g, '');
     // Save first, under the lock; the mails go after, outside it.
     withLock_(function () {
-      const sheet = volunteerSheet_();
-      let headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0];
-      let index = volunteerIndex_(headers);
-      // The 2025 form has no address or planning questions: add those columns at the end when needed.
-      Object.keys(EXTRA_VOLUNTEER_HEADERS).forEach(function (field) {
-        if (!values[field] || index[field] !== undefined) return;
-        sheet.getRange(1, headers.length + 1).setValue(EXTRA_VOLUNTEER_HEADERS[field]);
-        headers = headers.concat([EXTRA_VOLUNTEER_HEADERS[field]]);
-        index = volunteerIndex_(headers);
-      });
-      const row = headers.map(function () { return ''; });
-      Object.keys(index).forEach(function (field) {
-        if (values[field] !== undefined) row[index[field]] = values[field];
-      });
-      // Eén losse dag ("Woensdag 9 december") ziet Sheets als datum en slaat hij dan als datum op. Daarom
-      // krijgen de dagen-cellen eerst de opmaak "tekst" en schrijven we de rij daarna pas weg.
-      const at = sheet.getLastRow() + 1;
-      if (at > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
-      VOLUNTEER_ROLES.forEach(function (role) {
-        const column = index[role + 'Days'];
-        if (column !== undefined) sheet.getRange(at, column + 1).setNumberFormat('@');
-      });
-      // Zo geschreven toont Sheets van de tijdstempel alleen de datum; met deze opmaak staat de tijd er weer bij.
-      if (index.timestamp !== undefined) sheet.getRange(at, index.timestamp + 1).setNumberFormat('dd-MM-yyyy HH:mm:ss');
-      sheet.getRange(at, 1, 1, row.length).setValues([row]);
+      writeVolunteerRow_(values, 0);
       bump_();
     });
     // The signup is saved; a mail that fails must not make it look like it was not.
-    return { saved: true, mailed: sendVolunteerMails_(values, roles, body.times || {}) };
+    return { saved: true, mailed: sendVolunteerMails_(values, body.roles || {}, body.times || {}, { token: values.token }) };
+  },
+  /** The signup behind a wijzigcode, to fill in the form again. Without a valid code: an error, nothing else. */
+  volunteerSignup: function (body) {
+    const found = findVolunteerByToken_(body.token);
+    const v = volunteerFromRow_(found.row, found.index, found.at);
+    const space = v.name.indexOf(' ');
+    return {
+      firstName: space === -1 ? v.name : v.name.slice(0, space), lastName: space === -1 ? '' : v.name.slice(space + 1),
+      phone: v.phone, email: v.email, city: v.city, address: v.address, remark: v.remark, roles: v.roles, planning: v.planning || null
+    };
+  },
+  /** Changes the signup behind a wijzigcode in its own row: no second row, the first signup time stays. */
+  updateVolunteer: function (body) {
+    const values = volunteerValues_(body);
+    values.changedAt = new Date();
+    let before = null;
+    withLock_(function () {
+      const found = findVolunteerByToken_(body.token);
+      before = volunteerFromRow_(found.row, found.index, found.at);
+      values.token = String(body.token);
+      writeVolunteerRow_(values, found.at);
+      bump_();
+    });
+    return { saved: true, mailed: sendVolunteerMails_(values, body.roles || {}, body.times || {}, { token: values.token, before: before }) };
   },
   extractReceipt: function (body) {
     const base64 = String(body.imageBase64 || '');
@@ -1291,34 +1276,39 @@ function readVolunteers_() {
   const values = volunteerSheet_().getDataRange().getValues();
   if (values.length < 2) return [];
   const index = volunteerIndex_(values[0]);
+  return values.slice(1).map(function (row, i) {
+    return volunteerFromRow_(row, index, i + 2);
+  }).filter(function (v) { return v.name; });
+}
+
+/** One row of the volunteer tab as the dashboard reads it (never the wijzigcode). */
+function volunteerFromRow_(row, index, rowNumber) {
   const cell = function (row, field) {
     if (index[field] === undefined) return '';
     const v = row[index[field]];
     if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'yyyy-MM-dd HH:mm:ss');
     return String(v === null || v === undefined ? '' : v).trim();
   };
-  return values.slice(1).map(function (row, i) {
-    const roles = {};
-    VOLUNTEER_ROLES.forEach(function (role) {
-      // Een losse dag die Sheets toch als datum bewaarde (oudere rijen) wordt weer "Woensdag 9 december".
-      const raw = index[role + 'Days'] === undefined ? '' : row[index[role + 'Days']];
-      const days = raw instanceof Date ? [volunteerDayLabel_(raw)] : splitDays_(cell(row, role + 'Days'));
-      roles[role] = { wants: truthy_(cell(row, role)) || days.length > 0, days: days };
-    });
-    return {
-      id: 'rij-' + (i + 2),
-      createdAt: cell(row, 'timestamp'),
-      name: cell(row, 'name'),
-      city: cell(row, 'city'),
-      address: cell(row, 'address'),
-      phone: cell(row, 'phone'),
-      email: cell(row, 'email'),
-      roles: roles,
-      cargoBike: truthy_(cell(row, 'cargoBike')),
-      remark: cell(row, 'remark'),
-      planning: readPlanning_(cell(row, 'mode'), cell(row, 'flexible'), cell(row, 'maxShifts'), cell(row, 'reminder'), cell(row, 'driving'))
-    };
-  }).filter(function (v) { return v.name; });
+  const roles = {};
+  VOLUNTEER_ROLES.forEach(function (role) {
+    // Een losse dag die Sheets toch als datum bewaarde (oudere rijen) wordt weer "Woensdag 9 december".
+    const raw = index[role + 'Days'] === undefined ? '' : row[index[role + 'Days']];
+    const days = raw instanceof Date ? [volunteerDayLabel_(raw)] : splitDays_(cell(row, role + 'Days'));
+    roles[role] = { wants: truthy_(cell(row, role)) || days.length > 0, days: days };
+  });
+  return {
+    id: 'rij-' + rowNumber,
+    createdAt: cell(row, 'timestamp'),
+    name: cell(row, 'name'),
+    city: cell(row, 'city'),
+    address: cell(row, 'address'),
+    phone: cell(row, 'phone'),
+    email: cell(row, 'email'),
+    roles: roles,
+    cargoBike: truthy_(cell(row, 'cargoBike')),
+    remark: cell(row, 'remark'),
+    planning: readPlanning_(cell(row, 'mode'), cell(row, 'flexible'), cell(row, 'maxShifts'), cell(row, 'reminder'), cell(row, 'driving'))
+  };
 }
 
 /** The planning columns of one row; undefined for rows from the old Google Form. */
@@ -2798,6 +2788,89 @@ function volunteerChoicesText_(roles, times, safe) {
   }).join('\n\n');
 }
 
+/** Checks a signup from the form and turns it into the values of one row (without timestamp and code). */
+function volunteerValues_(body) {
+  const name = String(body.name || '').trim();
+  const phone = String(body.phone || '').trim();
+  const email = String(body.email || '').trim();
+  if (!name) throw new Error('Vul je naam in.');
+  // Naam, telefoon en e-mail zijn alle drie verplicht: rooster en herinneringen gaan via WhatsApp, de mail is de reserve.
+  if (!phone) throw new Error('Vul je telefoonnummer in.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error('Vul een geldig e-mailadres in.');
+  if (!body.consent) throw new Error('Geef toestemming voor het bewaren van je gegevens.');
+  const roles = body.roles || {};
+  const wantsSomething = VOLUNTEER_ROLES.some(function (r) { return roles[r] && roles[r].wants; });
+  if (!wantsSomething) throw new Error('Kies minstens één taak waarmee je wilt helpen.');
+
+  const values = { name: name, address: String(body.address || '').trim(), city: String(body.city || '').trim(), phone: phone, email: email, remark: String(body.remark || '').slice(0, 1000) };
+  VOLUNTEER_ROLES.forEach(function (role) {
+    const r = roles[role] || {};
+    values[role] = r.wants ? 'Ja' : 'Nee';
+    values[role + 'Days'] = r.wants ? (r.days || []).map(String).join(', ') : '';
+  });
+  values.cargoBike = roles.fietskoerier && roles.fietskoerier.wants ? (body.cargoBike ? 'Ja' : 'Nee') : '';
+  const planning = body.planning || null;
+  if (planning) {
+    values.mode = PLANNING_TEXT.mode[planning.mode] || '';
+    values.flexible = planning.flexible ? 'Ja' : 'Nee';
+    const max = Math.round(Number(planning.maxShifts));
+    values.maxShifts = max > 0 ? max + (max === 1 ? ' dag' : ' dagen') : '';
+    values.driving = PLANNING_TEXT.driving[planning.driving] || '';
+    values.reminder = PLANNING_TEXT.reminder[planning.reminder] || '';
+  }
+  return values;
+}
+
+/**
+ * Writes `values` into the volunteer tab: a new row (at = 0) or over row `at`, keeping what `values` does not
+ * mention (the first signup time, columns of the old form). Call inside withLock_.
+ */
+function writeVolunteerRow_(values, at) {
+  const sheet = volunteerSheet_();
+  let headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0];
+  let index = volunteerIndex_(headers);
+  // The 2025 form has no address, planning or code columns: add those at the end when needed.
+  Object.keys(EXTRA_VOLUNTEER_HEADERS).forEach(function (field) {
+    if (!values[field] || index[field] !== undefined) return;
+    sheet.getRange(1, headers.length + 1).setValue(EXTRA_VOLUNTEER_HEADERS[field]);
+    headers = headers.concat([EXTRA_VOLUNTEER_HEADERS[field]]);
+    index = volunteerIndex_(headers);
+  });
+  const row = at ? sheet.getRange(at, 1, 1, headers.length).getValues()[0] : headers.map(function () { return ''; });
+  Object.keys(index).forEach(function (field) {
+    if (values[field] !== undefined) row[index[field]] = values[field];
+  });
+  if (!at) {
+    at = sheet.getLastRow() + 1;
+    if (at > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+  }
+  // Eén losse dag ("Woensdag 9 december") ziet Sheets als datum en slaat hij dan als datum op. Daarom
+  // krijgen de dagen-cellen eerst de opmaak "tekst" en schrijven we de rij daarna pas weg.
+  VOLUNTEER_ROLES.forEach(function (role) {
+    const column = index[role + 'Days'];
+    if (column !== undefined) sheet.getRange(at, column + 1).setNumberFormat('@');
+  });
+  // Zo geschreven toont Sheets van de tijdstempel alleen de datum; met deze opmaak staat de tijd er weer bij.
+  ['timestamp', 'changedAt'].forEach(function (field) {
+    if (index[field] !== undefined && values[field]) sheet.getRange(at, index[field] + 1).setNumberFormat('dd-MM-yyyy HH:mm:ss');
+  });
+  sheet.getRange(at, 1, 1, row.length).setValues([row]);
+}
+
+/** The row with this wijzigcode: { at, row, index }. A code is 32 hex characters; anything else never matches. */
+function findVolunteerByToken_(token) {
+  const code = String(token || '').trim().toLowerCase();
+  const notFound = 'Deze link werkt niet (meer). Meld je opnieuw aan, of mail ' + CONFIG.VOLUNTEERS_NOTIFY + '.';
+  if (!/^[a-f0-9]{32}$/.test(code)) throw new Error(notFound);
+  const values = volunteerSheet_().getDataRange().getValues();
+  const index = volunteerIndex_(values[0] || []);
+  if (index.token === undefined) throw new Error(notFound);
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][index.token]).trim().toLowerCase() === code) return { at: i + 1, row: values[i], index: index };
+  }
+  throw new Error(notFound);
+}
+
 /**
  * Sends `mail` (MailApp's fields) from `from` when that address is a "Send mail as" alias of this account;
  * otherwise from the account itself, as MailApp does. Returns the address it was sent from ('' = the account).
@@ -2829,7 +2902,12 @@ function sendMailFrom_(mail, from) {
  * Confirmation to the volunteer (their answer goes to planning@) and a notice to planning@.
  * Each in its own try, so one failing never stops the other. Returns whether the confirmation went out.
  */
-function sendVolunteerMails_(values, roles, times) {
+/**
+ * `extra.token`: the wijzigcode, for the link in the confirmation. `extra.before`: the signup as it was (a change
+ * through that link), so both mails say it is a change and planning sees what it was.
+ */
+function sendVolunteerMails_(values, roles, times, extra) {
+  extra = extra || {};
   const settings = {};
   try {
     readTab_('settings').forEach(function (r) { settings[String(r.sleutel).trim()] = r.waarde; });
@@ -2839,6 +2917,10 @@ function sendVolunteerMails_(values, roles, times) {
   const planning = String(settings.vrijwilligers_melding_naar || CONFIG.VOLUNTEERS_NOTIFY).trim();
   const sender = String(settings.vrijwilligers_afzender || CONFIG.VOLUNTEERS_FROM).trim();
   const first = volunteerFirstName_(values.name);
+  const changed = !!extra.before;
+  // The link is built here, from the settings: never from what the form sent.
+  const base = String(settings.vrijwilligers_link || CONFIG.VOLUNTEERS_SIGNUP_URL).trim();
+  const link = extra.token && /^[a-f0-9]{32}$/.test(extra.token) && /^https:\/\//.test(base) ? base + (base.indexOf('?') === -1 ? '?' : '&') + 'wijzig=' + extra.token : '';
   const choices = volunteerChoicesText_(roles, times, false);
   const details = [
     values.flexible ? 'Mag ook ergens anders ingedeeld worden: ' + values.flexible : '',
@@ -2868,11 +2950,11 @@ function sendVolunteerMails_(values, roles, times) {
       const mail = {
         to: values.email,
         name: CONFIG.MAIL_SENDER_NAME,
-        subject: 'Je staat erop, ' + first + '! Je aanmelding als vrijwilliger',
+        subject: changed ? 'Je wijziging is binnen, ' + first + '!' : 'Je staat erop, ' + first + '! Je aanmelding als vrijwilliger',
         body: [
           'Hoi ' + first + ',',
           '',
-          'Dankjewel dat je wilt helpen! Je aanmelding is binnen en je zit nu officieel in mijn team. Dit heb je opgegeven:',
+          changed ? 'Je wijziging is binnen. Zo staat het nu:' : 'Dankjewel dat je wilt helpen! Je aanmelding is binnen en je zit nu officieel in mijn team. Dit heb je opgegeven:',
           '',
           safeChoices,
           '',
@@ -2880,7 +2962,9 @@ function sendVolunteerMails_(values, roles, times) {
           '',
           'Wat nu? Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster. Via WhatsApp hoor je dan waar en wanneer ik je verwacht.',
           '',
-          'Iets veranderd, of kun je toch een keer niet? Antwoord gewoon op deze mail, dan passen we het aan.',
+          link
+            ? 'Iets veranderd, of kun je toch een keer niet? Pas het zelf aan via je eigen link:\n' + link + '\nDie link is alleen voor jou, dus stuur hem niet door. Liever even contact? Antwoord dan op deze mail.'
+            : 'Iets veranderd, of kun je toch een keer niet? Antwoord gewoon op deze mail, dan passen we het aan.',
           '',
           'Warme groet,',
           'Oma Coby (100) en het hele team',
@@ -2905,16 +2989,19 @@ function sendVolunteerMails_(values, roles, times) {
         to: planning,
         replyTo: values.email,
         name: CONFIG.MAIL_SENDER_NAME,
-        subject: 'Nieuwe vrijwilliger: ' + values.name + ' (' + tasks.join(', ') + ')',
+        subject: (changed ? 'Gewijzigd: ' : 'Nieuwe vrijwilliger: ') + values.name + ' (' + tasks.join(', ') + ')',
         body: [
-          'Er is een nieuwe aanmelding. Je vindt hem in het tabblad ' + CONFIG.VOLUNTEERS_SHEET + ' en op de pagina Vrijwilligers in het platform.',
+          changed
+            ? values.name + ' heeft de aanmelding zelf gewijzigd. De regel in het tabblad ' + CONFIG.VOLUNTEERS_SHEET + ' is bijgewerkt; er is geen nieuwe regel bij gekomen.'
+            : 'Er is een nieuwe aanmelding. Je vindt hem in het tabblad ' + CONFIG.VOLUNTEERS_SHEET + ' en op de pagina Vrijwilligers in het platform.',
           '',
           'Naam: ' + values.name,
           'E-mail: ' + values.email,
           details,
           values.mode ? 'Hoe aangemeld: ' + values.mode : '',
           '',
-          choices,
+          changed ? 'Nu:\n' + choices : choices,
+          changed ? '\nWas:\n' + volunteerChoicesText_(extra.before.roles || {}, {}, false) : '',
           values.remark ? '\nOpmerking:\n' + values.remark : '',
           '',
           mailed ? 'De vrijwilliger heeft een bevestiging per mail gekregen. Antwoord je op deze mail, dan gaat je antwoord naar de vrijwilliger.'

@@ -284,7 +284,7 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
       say: bounced
         ? [`Zonder rijbewijs én auto lukt bezorgen helaas niet. ${otherTasks(a)}`, "Wat wil je dan doen?"]
         : a.mode === "dag"
-          ? [a.days.length === 1 ? "En wat wil je die dag doen?" : "En wat wil je op die dagen doen?"]
+          ? [`Bij je momenten horen deze taken. Ik heb ze allemaal aangevinkt; haal weg wat je ${a.days.length === 1 ? "die dag" : "op die dagen"} niet wilt doen.`]
           : ["Ik heb je bij alles ingevuld. Haal weg wat je niet kunt of wilt."],
       answer: () => (a.mode === "dag" && a.roles.length === offeredRoles(a).length ? "Maakt niet uit" : a.roles.map((r) => volunteerRoleLabel[r]).join(", "))
     },
@@ -371,12 +371,9 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
       // the day was choosing it). A day they chose before keeps what they ticked.
       const open = after.days.filter((d) => !after.parts[d]);
       if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => { const on = partsOnDay(d); return [d, on.length === 1 ? on : ([] as Part[])]; })) };
-      // Once the days or moments change, the tasks follow them: "flexibel" and a single fitting task get exactly
-      // the tasks of their moments; otherwise what they chose stays, as far as it still fits.
-      if (current === "days" || current === "parts") {
-        const fit = offeredRoles(after);
-        after.roles = after.mode === "flexibel" || fit.length === 1 ? fit : after.roles.filter((r) => fit.includes(r));
-      }
+      // After the days and moments, every task of their moments starts ticked; on the next question they untick
+      // what they do not want. (Keeping an older choice here would leave out a task of a moment just added.)
+      if (current === "days" || current === "parts") after.roles = offeredRoles(after);
     }
     setA(after);
     setError(null);

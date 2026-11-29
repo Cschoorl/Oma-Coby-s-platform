@@ -111,6 +111,8 @@ export function whatsappNumber(phone: string): string {
   const digits = phone.replace(/[^\d+]/g, "");
   if (digits.startsWith("+")) return digits.slice(1);
   if (digits.startsWith("06")) return `31${digits.slice(1)}`;
+  // From Sheets without its 0 ("612345678"): still a Dutch mobile.
+  if (/^6\d{8}$/.test(digits)) return `31${digits}`;
   if (digits.startsWith("00")) return digits.slice(2);
   return digits;
 }

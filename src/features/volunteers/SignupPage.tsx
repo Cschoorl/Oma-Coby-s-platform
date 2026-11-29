@@ -14,7 +14,7 @@ const until = (range: string) => range.replace("–", " tot ");
 const deliveryText = `ca. ${SHIFT_TIMES.autokoerier.ochtend.split("–")[0]} tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}: 's ochtends tot ${SHIFT_TIMES.autokoerier.ochtend.split("–")[1]}, 's middags tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}`;
 
 import { EMAIL_PATTERN as EMAIL, useEmailCheck } from "../../lib/emailCheck";
-import { answersFromSaved, daysWithChoice, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, rolesOnDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
+import { answersFromSaved, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, rolesOnDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
 
 /*
  * The signup as a conversation with Oma Coby. She introduces herself, asks one thing at a time,
@@ -109,8 +109,9 @@ function stepIds(a: Answers, chosenDays: number): StepId[] {
     if (a.days.some((d) => partsOnDay(d, a.roles).length > 1)) ids.push("parts");
   } else {
     ids.push("days");
-    // Only a question on days with more than one shift; with one morning shift there is nothing to ask.
-    if (daysWithChoice(a.days).length > 0) ids.push("parts");
+    // Every chosen day is shown with its moments and times, also a day with one (zo 20 dec: only the event), so
+    // they see what they chose and when.
+    if (a.days.some((d) => partsOnDay(d).length > 0)) ids.push("parts");
     ids.push("dayroles", ...license, ...flexible);
   }
   // With one day the maximum is that day; no need to ask.
@@ -212,8 +213,8 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
   /** With a task in mind the days and moments are those of their tasks; otherwise of the whole season. */
   const byTask = a.mode === "taak";
   const scope = byTask ? a.roles : ACTIVE_ROLES;
-  /** The days whose moments are asked: only days with more than one moment (of their tasks, when they chose tasks). */
-  const partDays = byTask ? a.days.filter((d) => partsOnDay(d, a.roles).length > 1) : daysWithChoice(a.days);
+  /** The days on the moments step: with tasks only days with more than one moment of them; otherwise every chosen day. */
+  const partDays = byTask ? a.days.filter((d) => partsOnDay(d, a.roles).length > 1) : a.days.filter((d) => partsOnDay(d).length > 0);
   /** Whether the days step is followed by a moments step at all: not when their tasks have one moment a day. */
   const momentsFollow = byTask ? seasonDays(a.roles).some((d) => partsOnDay(d.key, a.roles).length > 1) : true;
   const momentLabel = (p: Part) => (byTask ? taskPartLabel[p] : partLabel[p]);
@@ -260,7 +261,10 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
       say: [
         byTask
           ? `Zo laat heb ik je nodig${a.days.length === 1 ? " op die dag" : " op die dagen"}. Klik de momenten aan waarop je kunt.`
-          : "Op een dag zijn er een paar momenten, elk met een eigen tijd. Klik per dag de momenten aan waarop je kunt."
+          : partDays.some((d) => partsOnDay(d).length > 1)
+            ? "Op een dag zijn er een paar momenten, elk met een eigen tijd. Klik per dag de momenten aan waarop je kunt."
+            : // Only days with one moment (an event): nothing to choose, so she shows what and when.
+              `Dit is wat er ${partDays.length === 1 ? "die dag" : "op die dagen"} is, met de tijd erbij. Kun je toch niet? Haal de dag dan weg bij de vorige vraag.`
       ],
       answer: () => {
         const chosen = partDays.filter((d) => (a.parts[d] ?? []).length > 0);
@@ -358,9 +362,10 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
         })
       );
     } else {
-      // Days with more than one moment start with none ticked; a day they chose before keeps what they ticked.
-      const open = daysWithChoice(after.days).filter((d) => !after.parts[d]);
-      if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => [d, [] as Part[]])) };
+      // Days with more than one moment start with none ticked; a day with one moment starts with it ticked (choosing
+      // the day was choosing it). A day they chose before keeps what they ticked.
+      const open = after.days.filter((d) => !after.parts[d]);
+      if (open.length) after.parts = { ...after.parts, ...Object.fromEntries(open.map((d) => { const on = partsOnDay(d); return [d, on.length === 1 ? on : ([] as Part[])]; })) };
     }
     setA(after);
     setError(null);

@@ -33,7 +33,10 @@ De aanmelding (`#/aanmelden`, `src/features/volunteers/SignupPage.tsx`) is een g
   weg). Nu staat alles uit en klik je aan wanneer je kunt. Een aangeklikt blokje krijgt een vinkje rechtsonder.
   Elke gekozen dag moet minstens één moment hebben; anders blijft Verder grijs en zegt Oma bij welke dag het nog
   ontbreekt. Zo valt een dag nooit stilletjes weg.
-- **Eén moment op een dag: geen vraag.** Koos je alleen inpakken, dan is er per dag één moment en hoef je niets aan
+- **Elke gekozen dag in beeld.** Bij *dag* en *flexibel* staan bij de momenten alle gekozen dagen, ook een dag met
+  één moment (zo 20 dec heeft alleen de Ochtendgymnastiek). Dat ene moment staat al aan, met de naam van het
+  evenement en de tijd, zodat je ziet wat je kiest en hoe laat.
+- **Eén moment op een dag bij een taak: geen vraag.** Koos je alleen inpakken, dan is er per dag één moment en hoef je niets aan
   te klikken. Voeg je daarna met "Wijzig" bezorgen toe, dan blijft inpakken op die dagen aangevinkt.
 - **Geen verspringen na Wijzig.** Na het wijzigen van taken blijven de momenten staan die bij je taken horen; nieuwe
   momenten staan uit. Haal je bij "wat wil je doen" een taak weg waardoor een dag geen moment meer heeft, dan zegt

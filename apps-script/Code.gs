@@ -2980,7 +2980,7 @@ function sendVolunteerMails_(values, roles, times, extra) {
             : 'Iets veranderd, of kun je toch een keer niet? Antwoord gewoon op deze mail, dan passen we het aan.',
           '',
           'Warme groet,',
-          'Oma Coby (100) en het hele team',
+          'Oma Coby en het hele team',
           '',
           '--',
           'Oma Coby\'s Oliebollenbar is een initiatief van Stichting Uit Mijn Bol, Waalstraat 69-2, 1079 DP Amsterdam.'

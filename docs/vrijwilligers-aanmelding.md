@@ -37,7 +37,8 @@ De aanmelding (`#/aanmelden`, `src/features/volunteers/SignupPage.tsx`) is een g
   één moment (zo 20 dec heeft alleen de Ochtendgymnastiek). Dat ene moment staat al aan, met de naam van het
   evenement en de tijd, zodat je ziet wat je kiest en hoe laat.
 - **De momenten bepalen de taak.** Vroeg is inpakken, ochtend en middag zijn bezorgen, een evenement is de
-  Oliebollenbar. Bij *dag* en *flexibel* staan bij "Wat wil je doen?" alleen nog de taken van de gekozen momenten;
+  Oliebollenbar. Bij *dag* en *flexibel* staan bij "Wat wil je doen?" alleen nog de taken van de gekozen momenten,
+  allemaal al aangevinkt (je haalt weg wat je niet wilt);
   past er maar één, dan vraagt Oma het niet (bij bezorgen volgt wel de vraag naar rijbewijs en auto). Wie alleen
   ochtend/middag koos en geen rijbewijs én auto heeft, gaat terug naar de momenten: "Kies dan een ander moment".
 - **Eén moment op een dag bij een taak: geen vraag.** Koos je alleen inpakken, dan is er per dag één moment en hoef je niets aan

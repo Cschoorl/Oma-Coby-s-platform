@@ -3,7 +3,7 @@ import { backend, type SignupCounts, type VolunteerSignup } from "../../data/bac
 import { dayKey } from "../../utils/staffing";
 import type { VolunteerRole } from "../../types/dashboard";
 import { ACTIVE_ROLES, drivingLabel, maxShiftsLabel, volunteerRoleLabel } from "../../types/dashboard";
-import { Card, Notice, Sticker, fieldLabel, ghostButton, inputClass, primaryButton, rollOliebol, textAction } from "../../components/ui";
+import { Card, Icon, Notice, Sticker, fieldLabel, ghostButton, inputClass, primaryButton, rollOliebol, textAction } from "../../components/ui";
 import omaUrl from "../../assets/oma-coby.jpg";
 import omaAvatarUrl from "../../assets/oma-coby-lijst.png";
 import { AddressSearch, CitySearch } from "../business/AddressSearch";
@@ -765,30 +765,41 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
       <section className="grid overflow-hidden rounded-kaart bg-papier shadow-zacht sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)]">
         {/* Portrait card: the photo of Oma Coby is 4:5, so the card follows it instead of cropping her to a strip. */}
         <div className="relative">
-          <img src={omaUrl} alt="Oma Coby met een bord oliebollen" className="aspect-[4/5] h-full w-full object-cover object-top" />
+          {/* On a phone a lower crop, so the thank-you text is in view without scrolling. */}
+          <img src={omaUrl} alt="Oma Coby met een bord oliebollen" className="aspect-[4/3] h-full w-full object-cover object-[50%_35%] sm:aspect-[4/5] sm:object-top" />
           <Sticker slap className="absolute bottom-4 right-4">Bedankt!</Sticker>
         </div>
         <div className="grid content-center gap-2 p-5 sm:p-7">
           <h1 className="font-display text-4xl uppercase leading-none tracking-wide text-krent">Dankjewel, {first}!</h1>
-          <p className="text-krent">
-            {editing
-              ? "Je wijziging staat erin. Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster en laat ik je weten waar en wanneer ik je verwacht."
-              : "Fijn dat je wilt helpen. Je zit nu officieel in mijn team. Zodra ik weet hoeveel bestellingen er zijn, maak ik het rooster en laat ik je weten waar en wanneer ik je verwacht."}
-          </p>
-          {mailed ? (
-            <p className="text-sm text-krent">
-              Ik heb je net een mail gestuurd met {editing ? "hoe het nu staat" : "alles wat je hebt opgegeven"}, naar <b>{email.trim()}</b>. Niks gekregen? Kijk even bij je spam.
-            </p>
-          ) : null}
-          <p className="text-sm text-krent">Je rooster en je herinneringen stuur ik vooral via WhatsApp, op {phone.trim()}. Houd je telefoon dus in de gaten.</p>
-          <p className="text-sm text-muted">
-            {mailed ? "Nog iets wijzigen? Gebruik de link in mijn mail, of mail naar" : "Vragen of iets wijzigen? Mail naar"}{" "}
-            <a className={textAction} href={`mailto:${CONTACT_EMAIL}`}>
-              {CONTACT_EMAIL}
-            </a>
-            .
-          </p>
-          <p className="text-xs text-muted">Samen laten we ouderen rock 'n rollen!</p>
+          <p className="text-lg text-krent">{editing ? "Je wijziging staat erin." : "Je staat erop. Fijn dat je helpt!"}</p>
+          {/* Only what they need to know now: where the mail went, how the rooster comes, how to change it. */}
+          <ul className="mt-2 grid gap-3">
+            {mailed ? (
+              <DoneLine icon="mail">
+                Bevestiging gemaild naar
+                {/* On its own line, so the address only breaks when it truly does not fit. */}
+                <b className="block [overflow-wrap:anywhere]">{email.trim()}</b>
+                <span className="block text-xs text-muted">Niks gekregen? Kijk even bij je spam.</span>
+              </DoneLine>
+            ) : null}
+            <DoneLine icon="whatsapp">
+              Je rooster volgt later via WhatsApp
+              <span className="block text-xs text-muted">{phone.trim()}</span>
+            </DoneLine>
+            <DoneLine icon="check">
+              {mailed ? (
+                "Iets wijzigen? Gebruik de link in je mail."
+              ) : (
+                <>
+                  Iets wijzigen? Mail{" "}
+                  <a className={textAction} href={`mailto:${CONTACT_EMAIL}`}>
+                    {CONTACT_EMAIL}
+                  </a>
+                </>
+              )}
+            </DoneLine>
+          </ul>
+          <p className="mt-2 text-xs text-muted">Samen laten we ouderen rock 'n rollen!</p>
         </div>
       </section>
     );
@@ -894,6 +905,18 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
         </div>
       ) : null}
     </form>
+  );
+}
+
+/** One line of the thank-you screen: a round icon and a short sentence. */
+function DoneLine({ icon, children }: { icon: string; children: ReactNode }) {
+  return (
+    <li className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3 text-sm text-krent">
+      <span className="grid h-8 w-8 place-items-center rounded-full bg-vul text-krent" aria-hidden="true">
+        <Icon name={icon} className="h-4 w-4" />
+      </span>
+      <span>{children}</span>
+    </li>
   );
 }
 

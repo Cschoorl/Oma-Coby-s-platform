@@ -1,7 +1,8 @@
 # Wall of fame: het Apps Script plaatsen
 
-Voor wie het script van de Google Sheet beheert. De wall of fame werkt pas met echte bestellingen als het
-nieuwe script in de Sheet staat. Dit overzicht zegt welk bestand, waar het hoort en in welke volgorde.
+Voor wie het script van de Google Sheet beheert. De wall of fame staat sinds 28 november 2026 op de site, maar
+toont pas echte bestellingen als het nieuwe script in de Sheet staat. Tot dan is de muur leeg en geven de knoppen
+op `#/muur` een foutmelding. Dit overzicht zegt welk bestand, waar het hoort en wat je daarna doet.
 
 ## Kort
 
@@ -12,16 +13,18 @@ nieuwe script in de Sheet staat. Dit overzicht zegt welk bestand, waar het hoort
 | Wie kan het doen | iemand met bewerkrechten op die Sheet |
 | Tijd | ongeveer 10 minuten |
 
-Tot de pull request gemerged is, staat het bestand op de branch `claude/charming-khorana-643e62`
-([Code.gs op GitHub](https://github.com/Cschoorl/Oma-Coby-s-platform/blob/claude/charming-khorana-643e62/apps-script/Code.gs)).
-Daarna staat hetzelfde bestand op `main`.
+Het script los, om te kopiëren:
 
-## Volgorde
+- [Code.gs bekijken op GitHub](https://github.com/Cschoorl/Oma-Coby-s-platform/blob/main/apps-script/Code.gs)
+- [Code.gs als platte tekst](https://raw.githubusercontent.com/Cschoorl/Oma-Coby-s-platform/main/apps-script/Code.gs):
+  open de link, selecteer alles en kopieer.
 
-Plaats eerst het script, merge daarna de pull request.
+Het bestand in de repo doet zelf niets. Het script dat nu in de Sheet draait, blijft draaien tot iemand de nieuwe
+inhoud erin plakt en een nieuwe versie aanzet.
 
-- **Script eerst:** er verandert niets aan wat bezoekers zien. De muurpagina's bestaan dan nog niet op de site.
-- **Site eerst:** de openbare muur is leeg en de knoppen op `#/muur` geven een foutmelding, tot het script erbij staat.
+**Zet het niet als tweede bestand naast de huidige `Code.gs`.** Alle bestanden in één Apps Script-project delen
+dezelfde namen; twee keer hetzelfde script naast elkaar geeft een fout en dan werkt het hele script niet meer.
+Vervang de inhoud van het bestaande bestand, zoals hieronder.
 
 ## Stappen
 
@@ -82,7 +85,7 @@ van stap 1 terug in `Code.gs`. Het tabblad Wall of fame mag blijven staan; het o
 
 ## Nog niet gedaan
 
-- Het nieuwe script is getest met een nagebootste Sheet, niet met de echte.
+- Het nieuwe script is voor de muur getest met een nagebootste Sheet, niet met de echte.
 - De logozoeker (dagelijks logo's zoeken met het Claude-account van Mark) is nog niet ingericht. Tot die tijd
   hangen nieuwe bedrijven met een naambordje.
 

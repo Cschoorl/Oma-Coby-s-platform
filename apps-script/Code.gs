@@ -1302,13 +1302,24 @@ function volunteerFromRow_(row, index, rowNumber) {
     name: cell(row, 'name'),
     city: cell(row, 'city'),
     address: cell(row, 'address'),
-    phone: cell(row, 'phone'),
+    phone: volunteerPhone_(cell(row, 'phone')),
     email: cell(row, 'email'),
     roles: roles,
     cargoBike: truthy_(cell(row, 'cargoBike')),
     remark: cell(row, 'remark'),
     planning: readPlanning_(cell(row, 'mode'), cell(row, 'flexible'), cell(row, 'maxShifts'), cell(row, 'reminder'), cell(row, 'driving'))
   };
+}
+
+/**
+ * Sheets reads "0612345678" as a number and drops the 0: "612345678". Give it back, so WhatsApp links and the
+ * form's own check work: nine digits starting with 6 is a Dutch mobile, eleven starting with 316 is +316…
+ */
+function volunteerPhone_(phone) {
+  const p = String(phone || '').trim();
+  if (/^6\d{8}$/.test(p)) return '0' + p;
+  if (/^316\d{8}$/.test(p)) return '+' + p;
+  return p;
 }
 
 /** The planning columns of one row; undefined for rows from the old Google Form. */
@@ -2850,6 +2861,8 @@ function writeVolunteerRow_(values, at) {
     const column = index[role + 'Days'];
     if (column !== undefined) sheet.getRange(at, column + 1).setNumberFormat('@');
   });
+  // Ook het telefoonnummer als tekst: anders maakt Sheets er een getal van en valt de 0 van "06" weg.
+  if (index.phone !== undefined) sheet.getRange(at, index.phone + 1).setNumberFormat('@');
   // Zo geschreven toont Sheets van de tijdstempel alleen de datum; met deze opmaak staat de tijd er weer bij.
   ['timestamp', 'changedAt'].forEach(function (field) {
     if (index[field] !== undefined && values[field]) sheet.getRange(at, index[field] + 1).setNumberFormat('dd-MM-yyyy HH:mm:ss');

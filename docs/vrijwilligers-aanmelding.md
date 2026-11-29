@@ -54,6 +54,9 @@ Formulierreacties 1. De bevestigingsmail heeft een persoonlijke link: `…/#/aan
   adres van de link komt uit de instellingen (`vrijwilligers_link`, anders `CONFIG.VOLUNTEERS_SIGNUP_URL`), nooit uit
   wat het formulier meestuurt.
 - Een onbekende of oude link geeft "Deze link werkt niet (meer)" met een knop om opnieuw aan te melden.
+- **Telefoonnummers:** Sheets maakte van "0612345678" een getal zonder 0. Het script zet de telefooncel nu eerst
+  op tekst, en leest een oud nummer zonder 0 (9 cijfers die met 6 beginnen) weer als 06…; zo werken WhatsApp en het
+  wijzigen ook voor wie zich eerder aanmeldde.
 - **Aanmeldingen van vóór 29 november hebben geen code** en dus geen link. Die mensen wijzigen nog via een antwoord op
   de mail; planning@ past de regel dan met de hand aan.
 - Script: `volunteerSignup` en `updateVolunteer` (openbaar, alleen met een geldige code), `volunteerValues_`,

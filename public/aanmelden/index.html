@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f9f3d9" />
+    <title>Help Oma Coby mee · word vrijwilliger</title>
+    <!--
+      De deellink voor vrijwilligers: …/aanmelden/. WhatsApp, LinkedIn en andere apps lezen alleen deze pagina (geen
+      JavaScript en niets na de #), dus hier staat een eigen titel en tekst voor vrijwilligers. Wie de link opent, gaat
+      meteen door naar het aanmeldformulier (#/aanmelden). De gewone link …/#/aanmelden werkt ook, maar krijgt de
+      preview van het zakelijke bestelformulier uit index.html.
+    -->
+    <meta name="description" content="Inpakken, bezorgen of helpen in de Oliebollenbar, tussen 7 december en 8 januari. Jij kiest wanneer: aanmelden duurt een paar minuten." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Oma Coby's Oliebollenbar" />
+    <meta property="og:locale" content="nl_NL" />
+    <meta property="og:title" content="Help je Oma Coby mee? Word vrijwilliger." />
+    <meta property="og:description" content="Inpakken, bezorgen of helpen in de Oliebollenbar, tussen 7 december en 8 januari. Jij kiest wanneer: aanmelden duurt een paar minuten." />
+    <meta property="og:image" content="https://cschoorl.github.io/Oma-Coby-s-platform/delen.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Mark met een schaal oliebollen naast de 100-jarige Oma Coby" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Straight on to the form; works on GitHub Pages (/Oma-Coby-s-platform/aanmelden/) and Vercel (/aanmelden/). -->
+    <meta http-equiv="refresh" content="0; url=../#/aanmelden" />
+    <script>
+      location.replace(location.pathname.replace(/aanmelden\/?(index\.html)?$/, "") + "#/aanmelden");
+    </script>
+    <style>
+      body { margin: 0; background: #f9f3d9; color: #261f1f; font: 16px/1.5 Georgia, serif; display: grid; place-items: center; min-height: 100vh; }
+      a { color: inherit; }
+    </style>
+  </head>
+  <body>
+    <p>Even doorlopen naar het <a href="../#/aanmelden">aanmeldformulier</a>…</p>
+  </body>
+</html>

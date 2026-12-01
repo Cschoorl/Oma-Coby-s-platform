@@ -1162,7 +1162,8 @@ function readOrders_() {
   const sheet = ss_().getSheetByName(CONFIG.ORDERS_SHEET);
   if (!sheet) throw new Error('Tabblad "' + CONFIG.ORDERS_SHEET + '" niet gevonden. Pas CONFIG.ORDERS_SHEET aan.');
   const values = sheet.getDataRange().getValues();
-  if (values.length < 2) return [];
+  // No orders in the list yet (only the header): the confirmed business requests still count.
+  if (values.length < 2) return businessOrderRows_([]);
   const headers = values[0].map(function (h) { return String(h).trim().toLowerCase(); });
   const index = {};
   Object.keys(CONFIG.COLUMNS).forEach(function (field) {

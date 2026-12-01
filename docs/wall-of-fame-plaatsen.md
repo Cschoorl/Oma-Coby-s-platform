@@ -1,8 +1,10 @@
 # Wall of fame: het Apps Script plaatsen
 
-Voor wie het script van de Google Sheet beheert. De wall of fame staat sinds 28 november 2026 op de site, maar
-toont pas echte bestellingen als het nieuwe script in de Sheet staat. Tot dan is de muur leeg en geven de knoppen
-op `#/muur` een foutmelding. Dit overzicht zegt welk bestand, waar het hoort en wat je daarna doet.
+Voor wie het script van de Google Sheet beheert. De wall of fame staat sinds 28 november 2026 op de site.
+
+**Stand op 1 december 2026:** het script in de Sheet kent de muur al. De openbare muur antwoordt en is nog leeg,
+tot iemand op `#/muur` op **Werk bij uit de bestellingen** klikt (stap 7). Plakken hoeft alleen opnieuw als
+`Code.gs` op `main` daarna nog is gewijzigd; de stappen hieronder gelden voor elke keer dat je het script vervangt.
 
 ## Kort
 
@@ -20,7 +22,8 @@ Het script los, om te kopiëren:
   open de link, selecteer alles en kopieer.
 
 Het bestand in de repo doet zelf niets. Het script dat nu in de Sheet draait, blijft draaien tot iemand de nieuwe
-inhoud erin plakt en een nieuwe versie aanzet.
+inhoud erin plakt en een nieuwe versie aanzet. Dit ene bestand bevat alles: bestellingen, het zakelijke
+bestelformulier, vrijwilligers, het rooster met de dagelijkse roostermail en de wall of fame.
 
 **Zet het niet als tweede bestand naast de huidige `Code.gs`.** Alle bestanden in één Apps Script-project delen
 dezelfde namen; twee keer hetzelfde script naast elkaar geeft een fout en dan werkt het hele script niet meer.
@@ -42,9 +45,12 @@ Vervang de inhoud van het bestaande bestand, zoals hieronder.
      bevestigt of wijzigt, is echt.
    - **Direct live:** **Implementeren → Implementaties beheren → bewerken (potlood) → Versie: Nieuwe versie →
      Implementeren**. De URL blijft dezelfde, de site gebruikt meteen het nieuwe script.
-6. **Vul de muur.** Log in als beheer, ga naar `#/muur` en klik op **Werk bij uit de bestellingen**. Het tabblad
+6. **Zet de roostermail aan**, als dat nog niet gedaan is: kies bovenin de editor de functie `installeer` en klik
+   **Uitvoeren**. Zonder dat gaat de dagelijkse mail aan de planner niet uit (zie
+   [`apps-script/README.md`](../apps-script/README.md)).
+7. **Vul de muur.** Log in als beheer, ga naar `#/muur` en klik op **Werk bij uit de bestellingen**. Het tabblad
    **Wall of fame** maakt het script zelf aan.
-7. **Loop de lijst na** op testbestellingen met een gewone naam. Zet die op "Haal van de muur".
+8. **Loop de lijst na** op testbestellingen met een gewone naam. Zet die op "Haal van de muur".
 
 ## Wat er op de muur komt
 
@@ -85,7 +91,8 @@ van stap 1 terug in `Code.gs`. Het tabblad Wall of fame mag blijven staan; het o
 
 ## Nog niet gedaan
 
-- Het nieuwe script is voor de muur getest met een nagebootste Sheet, niet met de echte.
+- Het nieuwe script is voor de muur getest met een nagebootste Sheet. Op de echte Sheet is alleen nagekeken dat de
+  openbare muur antwoordt; of hij zich goed vult met de echte bestellingen, is nog niet bekeken.
 - De logozoeker (dagelijks logo's zoeken met het Claude-account van Mark) is nog niet ingericht. Tot die tijd
   hangen nieuwe bedrijven met een naambordje.
 

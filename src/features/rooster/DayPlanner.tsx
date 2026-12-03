@@ -191,7 +191,8 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
   const open = Math.max(0, lane.needed - shifts.length);
   const label = laneLabel(lane);
   // The same shift on the other days; every event of the bar is its own shift, so not for the bar.
-  const sameShift = lane.option && lane.role !== "oliebollenbar" ? allLanes.filter((l) => l.option && l.role === lane.role && l.part === lane.part) : [];
+  // Days whose number follows the orders are left alone: there "nodig" is not the planner's to copy.
+  const sameShift = lane.option && lane.role !== "oliebollenbar" ? allLanes.filter((l) => l.option && l.role === lane.role && l.part === lane.part && !p.demand(l)) : [];
   const differs = sameShift.some((l) => l.needed !== lane.needed);
   // What the orders of now ask for (bezorgen and inpakken), against who signed up.
   const asked = p.demand(lane);

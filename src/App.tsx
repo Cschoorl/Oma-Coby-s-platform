@@ -8,6 +8,7 @@ import { PackingPage } from "./features/packing/PackingPage";
 import { BakeryPage } from "./features/bakery/BakeryPage";
 import { PackingSlipsPage } from "./features/packing/PackingSlipsPage";
 import { CourierPage } from "./features/routes/CourierPage";
+import { PageIcon } from "./components/PageIcon";
 import { RoosterPage } from "./features/rooster/RoosterPage";
 import { RoutesPage } from "./features/routes/RoutesPage";
 import { StatsPage } from "./features/stats/StatsPage";
@@ -43,9 +44,9 @@ const NAV: NavItem[] = [
   { path: "/muur", label: "Wall of fame", description: "Wie er met toestemming op de muur hangt, en de logo's nakijken. Nooit bedragen.", roles: ["beheer"] },
   { path: "/tussenstand", label: "Tussenstand", description: "Hoe ver zijn we op weg naar het doel?", roles: ["beheer"] },
   { path: "/inpakken", label: "Inpakken", description: "Pak een order, vink MET en ZONDER af, dan TOTAAL, en rond af.", roles: ["beheer", "inpakker"] },
-  { path: "/routes", label: "Routes", description: "Bezorgers indelen, routes en kilometers berekenen en via WhatsApp delen.", roles: ["beheer"] },
+  { path: "/routes", label: "Routes", description: "Wie rijdt wat, en in welke volgorde.", roles: ["beheer"] },
   { path: "/vrijwilligers", label: "Vrijwilligers", description: "Wie kan wanneer: per vrijwilliger en per dag, met contactgegevens.", roles: ["beheer"] },
-  { path: "/rooster", label: "Rooster", description: "Wie staat wanneer: per dag instellen hoeveel mensen er nodig zijn en vrijwilligers op een dienst zetten.", roles: ["beheer"] },
+  { path: "/rooster", label: "Rooster", description: "Wie staat wanneer.", roles: ["beheer"] },
   { path: "/bakkerij", label: "Bakkerij", description: "De bestellijst voor morgen naar de bakker sturen, en goedkeuren wat er echt gebakken is.", roles: ["beheer"] },
   { path: "/bezorger", label: "Bezorgen", description: "Je stops van vandaag, in de beste volgorde.", roles: ["bezorger"] },
   {
@@ -303,9 +304,12 @@ function App() {
       {/* minmax(0, 1fr): wide tables scroll inside their card instead of widening the page on phones. */}
       <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6">
         {current ? (
-          <div className="grid gap-1 print:hidden">
-            <h1 className="font-display text-[40px] uppercase leading-none tracking-wide text-krent">{current.label}</h1>
-            <p className="text-sm text-oliebol">{current.description}</p>
+          <div className="flex items-center gap-4 print:hidden">
+            <PageIcon path={current.path} className="h-16 w-16" />
+            <div className="grid gap-1">
+              <h1 className="font-display text-[40px] uppercase leading-none tracking-wide text-krent">{current.label}</h1>
+              <p className="text-sm text-oliebol">{current.description}</p>
+            </div>
           </div>
         ) : null}
         {error && !state ? (

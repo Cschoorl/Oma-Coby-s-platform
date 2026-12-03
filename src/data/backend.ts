@@ -101,7 +101,8 @@ export interface RouteRequest {
   mode: "driving" | "bicycling";
   /** Departure from the bakery, HH:mm. */
   startTime: string;
-  stops: Array<{ orderId: string; address: string }>;
+  /** `first`: a fixed early delivery; the script puts those stops first, in this order, before the shortest order of the rest. */
+  stops: Array<{ orderId: string; address: string; first?: boolean }>;
   /** Dagdeel of the trip; part of the route key when set. */
   part?: string;
   /** End of the trip when not back at the loods (the courier's home). */
@@ -262,7 +263,7 @@ export interface Backend {
   submitBusinessOrder(input: BusinessOrderInput & { website?: string }): Promise<{ id: string; warning?: string }>;
   /** Public: the Partypot so far, form and Shopify contributions together, and its goal (euros). */
   getPartypot(): Promise<Partypot>;
-  setBusinessStatus(session: Session, id: string, status: BusinessStatus, reason: string): Promise<void>;
+  setBusinessStatus(session: Session, id: string, status: BusinessStatus, reason: string): Promise<SavedVersion | void>;
   /** Public: the wall of fame of this season, without amounts or contact details. */
   getWallOfFame(): Promise<PublicWall>;
   /** Beheer: name on the wall, visible or not, approve or replace the logo. */
@@ -278,6 +279,15 @@ export interface Backend {
   removeShift(session: Session, id: string): Promise<SavedVersion | void>;
   /** Beheer › Rooster: how many people a shift needs, for one or more days at once. */
   setNeeded(session: Session, entries: NeededInput[]): Promise<SavedVersion | void>;
+  /** Beheer › Rooster: mails everyone who is planned and has not heard yet, and sets them on ingelicht. */
+  notifyPlanned(session: Session): Promise<NotifyResult>;
+}
+
+export interface NotifyResult {
+  sent: string[];
+  /** Planned, but no e-mail address known. */
+  noAddress: string[];
+  failed: string[];
 }
 
 /** Akkoord per mail: which company, and what counts for the wall. */
@@ -554,7 +564,8 @@ function createAppsScriptBackend(url: string): Backend {
       return call<Partypot>("partypot", {});
     },
     async setBusinessStatus(session, id, status, reason) {
-      await call("setBusinessStatus", withSession(session, { id, status, reason }));
+      // The script answers with the new version, so the screen knows when the Sheet has caught up.
+      return call<SavedVersion>("setBusinessStatus", withSession(session, { id, status, reason }));
     },
     async getWallOfFame() {
       // An older script without the wall: the empty wall with the invitation, never an error on the website.
@@ -580,6 +591,9 @@ function createAppsScriptBackend(url: string): Backend {
       // "name" in a request is who is logged in; the volunteer on the shift goes as "volunteer".
       const { name, ...rest } = shift;
       return call<SavedVersion>("saveShift", withSession(session, { ...rest, volunteer: name }));
+    },
+    async notifyPlanned(session) {
+      return call<NotifyResult>("notifyPlanned", withSession(session, {}));
     },
     async removeShift(session, id) {
       return call<SavedVersion>("removeShift", withSession(session, { id }));
@@ -623,7 +637,7 @@ export function isValidIban(value: string): boolean {
 
 export const DEMO_CODES: Record<Role, string> = { beheer: "beheer", inpakker: "inpak", bezorger: "bezorg" };
 
-const DEMO_KEY = "omacoby-demo-v6";
+const DEMO_KEY = "omacoby-demo-v7";
 
 interface DemoStore {
   version: number;
@@ -782,7 +796,18 @@ function demoBusiness(): BusinessOrder[] {
     ["Z26-0001", "2026-10-19 09:12:00", "bevestigd", { company: "Bloemenveiling Noord", contact: "Petra Jansen", withRaisins: 150, withoutRaisins: 100, donation: 50, flyers: true, date: "2026-12-18", street: "Legmeerdijk 313", postalCode: "1431 GB", city: "Aalsmeer", moment: "voor10", reference: "PO-88412" }],
     ["Z26-0002", "2026-10-22 14:40:00", "nieuw", { company: "Studio Grachtengordel", contact: "Daan Visser", pakket: "zilver", withRaisins: 110, withoutRaisins: 40, date: "2026-12-22", street: "Keizersgracht 210", postalCode: "1016 DZ", city: "Amsterdam", remark: "Graag bij de achteringang aanbellen, de voordeur is dicht in de ochtend." }],
     ["Z26-0003", "2026-10-24 11:05:00", "nieuw", { company: "Tuincentrum De Linde", contact: "Mieke de Graaf", pakket: "goud", withRaisins: 1000, withoutRaisins: 800, donation: 100, date: "2026-12-30", street: "Herenweg 80", postalCode: "2101 MS", city: "Heemstede", area: "zone3", invoiceAddress: "Postbus 12, 2100 AA Heemstede" }],
-    ["Z26-0004", "2026-10-25 16:30:00", "afgewezen", { company: "Sportschool Fit", contact: "Rick Bos", withRaisins: 0, withoutRaisins: 60, date: "2026-12-24", street: "Stationsweg 4", postalCode: "3811 MP", city: "Amersfoort", area: "zone3", distanceKm: 62 }]
+    ["Z26-0004", "2026-10-25 16:30:00", "afgewezen", { company: "Sportschool Fit", contact: "Rick Bos", withRaisins: 0, withoutRaisins: 60, date: "2026-12-24", street: "Stationsweg 4", postalCode: "3811 MP", city: "Amersfoort", area: "zone3", distanceKm: 62 }],
+    // Dinsdag 22 december: een drukke bezorgdag met drie specials (groot, ver weg, binnenstad), een vroege levering en gewone stops.
+    ["Z26-0005", "2026-11-20 10:15:00", "bevestigd", { company: "Brouwerij De Gouden Bol", contact: "Joost Hendriks", pakket: "goud", withRaisins: 900, withoutRaisins: 600, date: "2026-12-22", street: "Cruquiusweg 40", postalCode: "1019 AT", city: "Amsterdam", remark: "Laden en lossen aan de achterkant, melden bij de portier." }],
+    ["Z26-0006", "2026-11-21 13:00:00", "bevestigd", { company: "Landgoed Veluwezicht", contact: "Annelies Brink", withRaisins: 60, withoutRaisins: 40, date: "2026-12-22", street: "Amersfoortseweg 12", postalCode: "7313 AA", city: "Apeldoorn", area: "zone3", distanceKm: 96 }],
+    ["Z26-0007", "2026-11-22 09:30:00", "bevestigd", { company: "Atelier Op De Wallen", contact: "Sophie Kok", withRaisins: 50, withoutRaisins: 30, date: "2026-12-22", street: "Warmoesstraat 58", postalCode: "1012 JG", city: "Amsterdam" }],
+    ["Z26-0008", "2026-11-23 15:45:00", "bevestigd", { company: "Notariskantoor Zuidas", contact: "Bas Verhoeven", withRaisins: 80, withoutRaisins: 40, date: "2026-12-22", street: "Gustav Mahlerlaan 300", postalCode: "1082 ME", city: "Amsterdam", moment: "voor10" }],
+    ["Z26-0009", "2026-11-24 11:20:00", "bevestigd", { company: "Fietsenmaker Oost", contact: "Yusuf Demir", withRaisins: 40, withoutRaisins: 20, date: "2026-12-22", street: "Linnaeusstraat 90", postalCode: "1092 CP", city: "Amsterdam" }],
+    ["Z26-0010", "2026-11-24 16:05:00", "bevestigd", { company: "Huisartsenpraktijk Westwijk", contact: "Marleen Post", withRaisins: 30, withoutRaisins: 30, date: "2026-12-22", street: "Westwijkplein 8", postalCode: "1187 LV", city: "Amstelveen" }],
+    ["Z26-0011", "2026-11-25 08:50:00", "bevestigd", { company: "Makelaardij De Poel", contact: "Erik van Dam", withRaisins: 50, withoutRaisins: 0, date: "2026-12-22", street: "Zijdstraat 44", postalCode: "1431 EE", city: "Aalsmeer" }],
+    ["Z26-0012", "2026-11-26 14:10:00", "bevestigd", { company: "Advocaten aan de Amstel", contact: "Lisa Meijer", withRaisins: 70, withoutRaisins: 50, date: "2026-12-22", street: "Amsteldijk 166", postalCode: "1079 LH", city: "Amsterdam" }],
+    ["Z26-0013", "2026-11-27 10:40:00", "bevestigd", { company: "Drukkerij Haarlemmermeer", contact: "Tom Schouten", withRaisins: 60, withoutRaisins: 60, date: "2026-12-22", street: "Kruisweg 801", postalCode: "2132 NG", city: "Hoofddorp", area: "zone3", distanceKm: 12 }],
+    ["Z26-0014", "2026-11-28 09:05:00", "bevestigd", { company: "Kinderopvang De Bolderkar", contact: "Naima Bouzid", withRaisins: 40, withoutRaisins: 40, date: "2026-12-22", street: "Bos en Lommerweg 200", postalCode: "1055 EK", city: "Amsterdam" }]
   ];
   return rows.map(([id, createdAt, status, extra]) => {
     const input = { ...base, ...extra };
@@ -836,7 +861,8 @@ const DEMO_TOWNS: Record<string, GeoPoint> = {
   "den haag": { lat: 52.078, lng: 4.288 },
   kudelstaart: { lat: 52.235, lng: 4.749 },
   leiden: { lat: 52.16, lng: 4.497 },
-  utrecht: { lat: 52.091, lng: 5.122 }
+  utrecht: { lat: 52.091, lng: 5.122 },
+  apeldoorn: { lat: 52.211, lng: 5.97 }
 };
 
 function demoPoint(address: string): GeoPoint | null {
@@ -1294,7 +1320,7 @@ function createDemoBackend(notice?: string): Backend {
         mode: request.mode,
         km,
         minutes: Math.round(km * (request.mode === "bicycling" ? 4 : 2.2) + request.stops.length * perStopMinutes),
-        orderIds: request.stops.map((s) => s.orderId),
+        orderIds: [...request.stops].sort((a, b) => Number(Boolean(b.first)) - Number(Boolean(a.first))).map((s) => s.orderId),
         mapsUrl: "",
         computedAt: nowStamp(),
         startTime: request.startTime,
@@ -1533,6 +1559,23 @@ function createDemoBackend(notice?: string): Backend {
         if (at === -1) store.roster.push(saved);
         else store.roster[at] = saved;
       });
+    },
+    async notifyPlanned() {
+      await delay(400);
+      const result: NotifyResult = { sent: [], noAddress: [], failed: [] };
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      mutate((store) => {
+        const email = new Map(store.volunteers.map((v) => [v.name.trim().toLowerCase(), v.email]));
+        for (const shift of store.roster ?? []) {
+          if (shift.date < today || /\[ingelicht/i.test(shift.note)) continue;
+          const list = email.get(shift.name.trim().toLowerCase()) ? result.sent : result.noAddress;
+          if (!list.includes(shift.name)) list.push(shift.name);
+          // Demo: no mail goes out, the status is set as the script would.
+          if (list === result.sent) shift.note = `${shift.note} [ingelicht ${now.getDate()}-${now.getMonth() + 1} mail]`.trim();
+        }
+      });
+      return result;
     },
     async removeShift(_session, id) {
       await delay(150);

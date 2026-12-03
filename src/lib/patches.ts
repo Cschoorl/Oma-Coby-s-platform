@@ -1,5 +1,7 @@
 import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput } from "../types/dashboard";
 import { emptyPacking } from "../types/dashboard";
+import type { BusinessStatus } from "../types/business";
+import { businessToOrder } from "../features/business/business";
 
 /** Local time as the script writes it ("2026-12-30 09:12:00"). */
 function stamp(): string {
@@ -45,6 +47,18 @@ export const patches = {
       ...entries.map((e) => ({ ...e, time: "", location: "" }))
     ]
   }),
+  /** Beheer › Zakelijk: confirmed means the request counts as an order at once; taking it back removes that order. */
+  businessStatus: (id: string, status: BusinessStatus, reason: string, name: string) => (s: DashboardState): DashboardState => {
+    const current = (s.business ?? []).find((b) => b.id === id);
+    if (!current) return s;
+    const next = { ...current, status, reason: status === "afgewezen" ? reason.trim() : "", handledBy: status === "nieuw" ? "" : name, handledAt: status === "nieuw" ? "" : stamp() };
+    const business = s.business.map((b) => (b.id === id ? next : b));
+    // An order with this number in the order list itself is not ours to add or remove.
+    if (current.status !== "bevestigd" && s.orders.some((o) => o.id === id)) return { ...s, business };
+    const others = s.orders.filter((o) => o.id !== id);
+    const counts = status === "bevestigd" && next.totals.oliebollen > 0;
+    return { ...s, business, orders: counts ? [...others, businessToOrder(next)] : others };
+  },
   delivered: (orderId: string, name: string, delivered: boolean) => (s: DashboardState): DashboardState => {
     const delivery = { ...s.delivery };
     if (delivered) delivery[orderId] = { deliveredBy: name, deliveredAt: stamp() };

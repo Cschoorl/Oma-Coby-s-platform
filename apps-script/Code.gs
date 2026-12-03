@@ -363,6 +363,8 @@ const PERMISSIONS = {
   submitBusinessOrder: ['public'],
   setBusinessStatus: ['beheer'],
   saveShift: ['beheer'],
+  // Mails everyone who is planned and has not heard yet (Beheer › Rooster).
+  notifyPlanned: ['beheer'],
   removeShift: ['beheer'],
   setNeeded: ['beheer'],
   wallOfFame: ['public'],
@@ -754,38 +756,59 @@ const HANDLERS = {
     const endAddress = String(body.endAddress || '').trim();
     const perStop = Number(body.minutesPerStop) > 0 ? Number(body.minutesPerStop) : CONFIG.MINUTES_PER_STOP;
 
-    const finder = Maps.newDirectionFinder()
-      .setOrigin(CONFIG.START_ADDRESS)
-      .setMode(mode === 'bicycling' ? Maps.DirectionFinder.Mode.BICYCLING : Maps.DirectionFinder.Mode.DRIVING)
-      .setLanguage('nl')
-      .setRegion('nl');
+    // One request to Google Maps: from `origin` past `via` to `dest`. With `optimize` Google picks the shortest order.
+    const directions = function (origin, via, dest, optimize) {
+      const finder = Maps.newDirectionFinder()
+        .setOrigin(origin)
+        .setDestination(dest)
+        .setMode(mode === 'bicycling' ? Maps.DirectionFinder.Mode.BICYCLING : Maps.DirectionFinder.Mode.DRIVING)
+        .setLanguage('nl')
+        .setRegion('nl');
+      via.forEach(function (s) { finder.addWaypoint(s.address); });
+      if (optimize && via.length > 1) finder.setOptimizeWaypoints(true);
+      const result = finder.getDirections();
+      if (!result.routes || result.routes.length === 0) throw new Error('Google Maps vond geen route (' + result.status + ').');
+      const found = result.routes[0];
+      return { legs: found.legs, order: (found.waypoint_order || via.map(function (_, i) { return i; })).map(function (i) { return via[i]; }) };
+    };
 
-    let waypoints = stops;
-    let destination;
-    if (endAddress) {
-      destination = endAddress;
-    } else if (CONFIG.ROUND_TRIP) {
-      destination = CONFIG.START_ADDRESS;
-    } else {
-      destination = stops[stops.length - 1].address;
-      waypoints = stops.slice(0, -1);
-    }
+    // Stops with `first` (a delivery with a fixed early time, "vóór 10:00") go first, in the order given: Google
+    // Maps picks the shortest order and does not know the time a customer asked for. The other stops follow in
+    // the shortest order from the last of them.
+    const firstStops = stops.filter(function (s) { return s.first; });
+    const restStops = stops.filter(function (s) { return !s.first; });
     const lastIsStop = !endAddress && !CONFIG.ROUND_TRIP;
-    finder.setDestination(destination);
-    waypoints.forEach(function (s) { finder.addWaypoint(s.address); });
-    if (waypoints.length > 1) finder.setOptimizeWaypoints(true);
-
-    const result = finder.getDirections();
-    if (!result.routes || result.routes.length === 0) throw new Error('Google Maps vond geen route (' + result.status + ').');
-    const route = result.routes[0];
+    const lastStop = restStops.length ? restStops[restStops.length - 1] : firstStops[firstStops.length - 1];
+    const destination = endAddress ? endAddress : (CONFIG.ROUND_TRIP ? CONFIG.START_ADDRESS : lastStop.address);
+    let legs = [];
+    let order = [];
+    if (firstStops.length === 0) {
+      const found = directions(CONFIG.START_ADDRESS, lastIsStop ? stops.slice(0, -1) : stops, destination, true);
+      legs = found.legs;
+      order = found.order;
+      if (lastIsStop) order.push(stops[stops.length - 1]);
+    } else {
+      const fixed = directions(CONFIG.START_ADDRESS, firstStops.slice(0, -1), firstStops[firstStops.length - 1].address, false);
+      legs = fixed.legs;
+      order = firstStops.slice();
+      const from = firstStops[firstStops.length - 1].address;
+      if (restStops.length) {
+        const found = directions(from, lastIsStop ? restStops.slice(0, -1) : restStops, destination, true);
+        legs = legs.concat(found.legs);
+        order = order.concat(found.order);
+        if (lastIsStop) order.push(restStops[restStops.length - 1]);
+      } else if (!lastIsStop) {
+        // Only early stops: the way to the end (home, or back to the loods) still counts.
+        legs = legs.concat(directions(from, [], destination, false).legs);
+      }
+    }
+    const route = { legs: legs };
     let meters = 0;
     let seconds = 0;
     route.legs.forEach(function (leg) {
       meters += leg.distance.value;
       seconds += leg.duration.value;
     });
-    const order = (route.waypoint_order || waypoints.map(function (_, i) { return i; })).map(function (i) { return waypoints[i]; });
-    if (lastIsStop) order.push(stops[stops.length - 1]);
 
     // Expected arrival per stop: departure + driving time of each leg + time spent at earlier stops.
     const startTime = /^\d{1,2}:\d{2}$/.test(String(body.startTime || '')) ? String(body.startTime) : CONFIG.ROUTE_START_TIME;
@@ -4347,6 +4370,97 @@ function rosterMailHtml_(d) {
  * Sends the planner the mail for the day that is `rooster_mail_dagen_vooraf` days ahead. Once per day, unless `force`
  * (testRoosterMail). Returns what happened, as a sentence for the log.
  */
+// ---------------------------------------------------------------------------
+// Beheer › Rooster: de eerste mail aan wie is ingepland (planningscall 1 december). Wie een komende dienst heeft
+// en nog niet is ingelicht, krijgt één mail met al zijn nieuwe dagen, zonder route. Daarna staat achter de
+// opmerking van die diensten "[ingelicht 3-12 mail]": zo krijgt niemand de mail twee keer, en zo leest het
+// dashboard de status (src/features/rooster/status.ts). Wie geen e-mailadres heeft, slaan we over en melden we terug.
+
+const ROSTER_NOTICE_TASKS = { inpakken: 'inpakken', fietskoerier: 'bezorgen', autokoerier: 'bezorgen', oliebollenbar: 'helpen bij de Oliebollenbar' };
+
+/** De tekst van de mail; `shifts` zoals readRoster_ ze geeft, van één persoon, op datum. Zonder Sheet, dus te testen. */
+function rosterNoticeText_(name, shifts) {
+  const lines = shifts.map(function (s) {
+    return '- ' + weekdayLabel_(s.date) + ': ' + (ROSTER_NOTICE_TASKS[s.role] || 'helpen') + ' van ' + s.start + ' tot ' + s.end +
+      (s.role === 'oliebollenbar' ? (s.location ? ' (' + s.location + ')' : '') : ' (' + CONFIG.START_ADDRESS + ')');
+  });
+  const delivers = shifts.some(function (s) { return s.role === 'autokoerier' || s.role === 'fietskoerier'; });
+  return 'Hoi ' + volunteerFirstName_(name) + '!\n\n' +
+    'Leuk dat je meehelpt bij Oma Coby\'s Oliebollenbar. Je staat ingepland:\n' + lines.join('\n') + '\n\n' +
+    'De avond van tevoren krijg je de definitieve tijden' + (delivers ? ' en je route' : '') + '. ' +
+    'Kun je toch niet? Laat het ons zo snel mogelijk weten door op deze mail te antwoorden.\n\n' +
+    'Tot dan!\nOma Coby en het hele team';
+}
+
+Object.assign(HANDLERS, {
+  /**
+   * body.ids (optioneel): alleen deze diensten; anders alle komende diensten zonder "[ingelicht".
+   * Geeft terug wie een mail kreeg en wie geen e-mailadres heeft.
+   */
+  notifyPlanned: function (body) {
+    requireName_(body.name);
+    const only = Array.isArray(body.ids) && body.ids.length ? body.ids.map(String) : null;
+    const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+    const fresh = readRoster_().filter(function (s) {
+      return s.date >= today && !/\[ingelicht/i.test(s.note) && (!only || only.indexOf(s.id) !== -1);
+    });
+    const emails = {};
+    readVolunteers_().forEach(function (v) {
+      const key = String(v.name || '').trim().toLowerCase();
+      // Signed up twice: the latest row with an address counts.
+      if (key && v.email) emails[key] = String(v.email).trim();
+    });
+    const byName = {};
+    const names = [];
+    fresh.forEach(function (s) {
+      const key = s.name.toLowerCase();
+      if (!byName[key]) { byName[key] = []; names.push(key); }
+      byName[key].push(s);
+    });
+    let settings = {};
+    try {
+      readTab_('settings').forEach(function (r) { settings[String(r.sleutel).trim()] = r.waarde; });
+    } catch (err) {
+      settings = {};
+    }
+    const sender = String(settings.rooster_mail_afzender || settings.vrijwilligers_afzender || CONFIG.ROSTER_MAIL.from).trim();
+    const sent = [];
+    const noAddress = [];
+    const failed = [];
+    const doneIds = [];
+    names.forEach(function (key) {
+      const shifts = byName[key].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : rosterMinutes_(a.start) - rosterMinutes_(b.start); });
+      const name = shifts[0].name;
+      if (!emails[key]) { noAddress.push(name); return; }
+      try {
+        sendMailFrom_({ to: emails[key], name: CONFIG.MAIL_SENDER_NAME, replyTo: sender, subject: 'Je staat ingepland bij Oma Coby\'s Oliebollenbar', body: rosterNoticeText_(name, shifts) }, sender);
+        sent.push(name);
+        shifts.forEach(function (s) { doneIds.push(s.id); });
+      } catch (err) {
+        console.error('Mail aan ' + name + ' niet verstuurd: ' + err);
+        failed.push(name);
+      }
+    });
+    if (doneIds.length === 0) return { sent: sent, noAddress: noAddress, failed: failed };
+    const now = new Date();
+    const tag = '[ingelicht ' + Number(Utilities.formatDate(now, tz_(), 'd')) + '-' + Number(Utilities.formatDate(now, tz_(), 'M')) + ' mail]';
+    const saved = withLock_(function () {
+      const table = rosterTable_();
+      const col = table.headers.indexOf('opmerking');
+      if (col === -1) throw new Error('Het tabblad Rooster heeft geen kolom opmerking.');
+      doneIds.forEach(function (id) {
+        const at = rosterIndex_(table, id);
+        if (at === -1) return;
+        const note = String(table.values[at][col] || '').trim();
+        if (/\[ingelicht/i.test(note)) return;
+        table.sheet.getRange(at + 1, col + 1).setValue((note ? note + ' ' : '') + tag);
+      });
+      return bump_();
+    });
+    return Object.assign({ sent: sent, noAddress: noAddress, failed: failed }, saved || {});
+  }
+});
+
 function sendRosterMail_(force) {
   const settings = {};
   try {

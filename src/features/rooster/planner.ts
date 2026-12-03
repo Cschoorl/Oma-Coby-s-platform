@@ -1,6 +1,26 @@
 import type { DragEvent } from "react";
 import type { NeededInput, RosterShift, RosterShiftInput, Volunteer } from "../../types/dashboard";
 import type { Lane } from "./roster";
+import type { DayDemand } from "./demand";
+import type { ShiftStatus, StatusChange, Via } from "./status";
+
+/** What the orders of now ask from one shift. */
+export interface LaneDemand {
+  needed: number;
+  /** ["bezorger", "bezorgers"] */
+  unit: [string, string];
+  /** "7 gewone stops en 3 specials" */
+  why: string;
+}
+
+/** A message that is ready for someone, with the links that open WhatsApp and the mail program. */
+export interface Message {
+  message: string;
+  whatsapp: string;
+  /** "" when we have no e-mail address. */
+  mail: string;
+  hasPhone: boolean;
+}
 
 /** What is being dragged: someone from the list of available people, or a planned shift. */
 export type Drag = { kind: "person"; name: string } | { kind: "shift"; id: string };
@@ -35,4 +55,24 @@ export interface Planner {
   remove: (id: string) => void;
   setNeeded: (entries: NeededInput[]) => void;
   openPerson: (name: string) => void;
+  /** What the orders of a day ask for. */
+  dayDemand: (date: string) => DayDemand;
+  /** People the orders ask for on this shift (bezorgen, inpakken); null for the bar and for days without orders. */
+  demand: (lane: Lane) => LaneDemand | null;
+  /** How many people signed up for this shift. */
+  signedUp: (lane: Lane) => number;
+  /** The final briefing for someone planned on a day: times, the packing work or the route. */
+  briefing: (name: string, date: string) => Message;
+  /** The first message: that they are planned, for these shifts, without a route. */
+  notice: (name: string, shifts: RosterShift[]) => Message;
+  /** Does someone know about a shift: nothing yet, ingelicht or definitief. */
+  status: (shift: RosterShift) => ShiftStatus;
+  /** Sets that status on shifts; `via` is how they were told. */
+  mark: (shifts: RosterShift[], change: StatusChange) => void;
+  today: string;
+  /** Mails everyone who is planned and has not heard yet (needs the script of 3 december). */
+  mailNew: () => void;
+  mailing: boolean;
 }
+
+export type { Via };

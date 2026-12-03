@@ -80,8 +80,75 @@ een klaargezet bericht en een knop die WhatsApp opent met dat bericht ingevuld. 
 afzender, het aantal dagen vooraf en de tekst van het bericht stel je in het tabblad Instellingen in; zie
 `apps-script/README.md` (*Dagelijkse roostermail aan de planner*) en het voorbeeld in `docs/mail-rooster.html`.
 
+## Bezetting uit de bestellingen
+
+Het rooster rekent per dag uit hoeveel bezorgers en inpakkers de bestellingen van dat moment vragen
+(`src/features/rooster/demand.ts`). Bezorgers met dezelfde regels als de routeplanner: een rit haalt vijf stops in
+Amsterdam en omgeving (zone 1) en drie met een adres daarbuiten, en elke special (ook een levering vóór 10:00) krijgt
+een eigen bezorger. Inpakkers: twee op een dag met bestellingen, drie op 21 tot en met 24 december
+(`PLANNING.packers`; opgegeven door Raquel op 2 december). De dagen waarop Mark topdrukte verwacht (17, 18, 23, 24, 30
+en 31 december) hebben bij de dag het label *Topdrukte verwacht*. Bestellingen komen er
+alleen bij, dus deze getallen gaan alleen omhoog.
+
+- **Nodig** volgt vanzelf de bestellingen, tot de planner voor die dienst zelf een getal kiest. Zonder bestellingen
+  staat er de standaard.
+- **In de week** staat bij een dienst "~ bestellingen vragen 6" zodra dat meer is dan de planner zelf instelde.
+- **Op de dag** staat bovenaan in één oogopslag: bestellingen, specials, en bezorgers en inpakkers (ingepland / nodig,
+  met wie zich aanmeldde of het tekort). Bij bezorgen en inpakken staat waar het
+  getal *nodig* vandaan komt ("7 nodig volgens de bestellingen") en hoeveel mensen zich aanmeldden. Kies je zelf een
+  ander getal, dan staat dat erbij, met *Zet terug op 7* om weer de bestellingen te volgen.
+- **Bovenaan de pagina** telt *Te weinig aangemeld* de dagen waarop minder mensen zich aanmeldden dan de bestellingen
+  vragen, zodat je gericht kunt werven.
+
+## Voorstel uit de bestellingen
+
+*Deel deze dag in* (bij de gekozen dag) deelt voor die dag mensen in op bezorgen en inpakken; *Deel alle dagen met
+bestellingen in* (onder de week) doet dat voor alle komende dagen
+(`src/features/rooster/autoRoster.ts`). De regels, in de volgorde waarin ze tellen:
+
+1. Alleen diensten waar de bestellingen om vragen. De bar heeft geen bestellingen; die plan je met de hand.
+2. Een dienst krijgt zo veel mensen als de bestellingen van nu vragen. Wie er al staat, blijft staan.
+3. Alleen mensen die zich voor die dienst hebben aangemeld. Is dat te weinig, dan mensen die zich voor die dag
+   aanmeldden en "zet me in waar het nodig is" aanvinkten (bezorgen alleen met een eigen auto).
+4. Wie de minste dagen kan, gaat voor; bij gelijke stand wie het minst is ingepland.
+5. Niemand staat twee keer op een dag, en niemand vaker dan die zelf wil.
+6. De dienst met de minste keus wordt eerst gevuld, zodat een krappe dag zijn enige kandidaat niet kwijtraakt.
+
+Bij elke naam staat de reden ("kan alleen deze dag"). Met het kruisje laat je iemand weg; er wordt niets opgeslagen
+tot je het voorstel overneemt. Bij het overnemen komt ook het getal *nodig* van die diensten op wat de bestellingen
+vragen. Waar na het voorstel nog mensen ontbreken, staat "! 2 tekort".
+
+## Inlichten en briefing
+
+Twee momenten, zoals afgesproken in de call van 1 december:
+
+- **Ingelicht** (megafoon): iemand weet dat die is ingepland. Onder de week staat één regel met hoeveel
+  vrijwilligers zijn ingepland en nog niet ingelicht; *Laat zien en stuur bericht* opent de lijst, één regel per
+  persoon met al hun nieuwe dagen. Het bericht
+  (`noticeText` in `src/features/rooster/briefing.ts`) noemt de dagen en de taak, zonder route. *WhatsApp* of *Mail*
+  opent het bericht ingevuld en zet die persoon op ingelicht; wie al ingelicht was, staat niet meer in de lijst. Zo
+  krijgen bij elke nieuwe ronde alleen de nieuwe mensen bericht.
+- **Definitief** (vlaggetje): de briefing van de avond ervoor is de deur uit. Onderaan de dag kies je welk bericht de
+  knoppen openen: *Je staat ingepland* of *Definitieve briefing* (`briefingText`): de diensten met tijden en het adres
+  van de bakkerij, voor inpakkers het aantal bestellingen, voor bezorgers de link naar hun stops en de route in Google
+  Maps zodra die is berekend. Iemand die maar één dag kan en zeker komt, zet je met *Zet op definitief* al eerder vast.
+
+Versturen doet de planner zelf; het platform appt of mailt niemand. De status staat in de kolom `opmerking` van het
+tabblad Rooster, als `[ingelicht 2-12 whatsapp]` en `[definitief 21-12]` achter de eigen opmerking
+(`src/features/rooster/status.ts`). Zo werkt het met het script van nu en zien alle planners hetzelfde. Verplaats je
+iemand naar een andere dag of taak, dan vervalt de status. Haal de tekst tussen de haken niet met de hand weg, tenzij
+je de status wilt wissen.
+
+## Routes volgt het rooster
+
+Wie op het rooster staat voor bezorgen, is op de pagina Routes de bezorger van die dag: het voorstel verdeelt de
+bezorgingen alleen over hen, met de tijden van hun dienst, en bij het kiezen staan zij bovenaan onder *Op het rooster*.
+Rijdt er iemand die niet op het rooster staat, dan meldt de rit dat. Staat er voor een dag nog niemand op bezorgen,
+dan gebruikt Routes wie zich voor die dag aanmeldde, zoals voorheen.
+
 ## Nog niet
 
-- Een automatisch voorstel ("vul voor"): de planner plant met de hand.
-- Bevestiging of herinnering aan de vrijwilliger vanuit het rooster.
+- In één klik een mail aan alle nieuwe mensen vanaf planning@: dat vraagt het Apps Script
+  (zie `docs/apps-script-wijzigingen-planning.md`). Nu opent *Mail* per persoon je eigen mailprogramma.
+- De vrijwilliger die zelf zijn ingeplande dagen ziet: ook het script.
 - Slepen op een aanraakscherm.

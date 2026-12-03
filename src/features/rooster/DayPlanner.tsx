@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from "react";
 import type { RosterShift, Volunteer } from "../../types/dashboard";
 import { Avatar } from "../../components/Avatar";
-import { ConfirmPanel, EmptyState, Icon, fieldLabel, ghostButton, inputClass, primaryButton, taskClass, textAction, toast } from "../../components/ui";
+import { Help, Tag, chipButton, tagClass, taskTag, ConfirmPanel, CopyButton, EmptyState, Icon, Segmented, fieldLabel, formatNumber, ghostButton, inputClass, primaryButton, secondaryButton, textAction, toast } from "../../components/ui";
 import type { Planner } from "./planner";
-import { canDo, hintsFor, laneKey, laneLabel, minutes, nameKey, parseTime, plannedDays, type Lane, type RosterDay } from "./roster";
+import type { DayDemand } from "./demand";
+import { canDo, hintsFor, laneKey, laneLabel, minutes, nameKey, parseTime, plannedDays, timeRange, type Lane, type RosterDay } from "./roster";
+import { leastStatus, plainNote } from "./status";
+import { StatusMark } from "./StatusMark";
 
 /*
  * One day of the rooster: on the left the shifts with how many people each needs and who is planned,
@@ -18,6 +21,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes: Lane[]; allLanes: Lane[]; p: Planner }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Which message the buttons below open: from two days before the shift it is the final briefing.
+  const soon = Math.round((new Date(`${day.iso}T12:00:00`).getTime() - new Date(`${p.today}T12:00:00`).getTime()) / 86400000) <= 1;
+  const [kind, setKind] = useState<"notice" | "briefing">(soon ? "briefing" : "notice");
 
   const onDay = p.roster.filter((s) => s.date === day.iso);
   const available = p.persons.filter((v) => lanes.some((l) => canDo(v, l)));
@@ -29,9 +35,14 @@ export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes:
   const others = q ? p.persons.filter((v) => !available.includes(v) && nameKey(v.name).includes(q)).slice(0, 6) : [];
   const unknown = q && !p.persons.some((v) => nameKey(v.name) === q) ? query.trim() : "";
 
+  const demand = p.dayDemand(day.iso);
+  // One briefing per person, also when they have two shifts that day.
+  const briefed = Array.from(new Map(onDay.map((s) => [nameKey(s.name), s.name])).values()).sort((a, b) => a.localeCompare(b, "nl"));
+
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid content-start">
+        <DaySummary demand={demand} lanes={lanes} p={p} />
         <p className={fieldLabel}>Diensten</p>
         {lanes.length === 0 ? <p className="py-3 text-sm text-muted">Op deze dag zijn er geen diensten.</p> : null}
         {lanes.map((lane, i) => (
@@ -46,9 +57,25 @@ export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes:
         className={`grid content-start gap-2 rounded-md ${p.over === "pool" && p.drag?.kind === "shift" ? dropClass : ""}`}
         aria-label="Beschikbaar op deze dag"
       >
-        <p className={fieldLabel}>
-          Beschikbaar op deze dag <span className="tabular-nums">· {pool.length}</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <p className={fieldLabel}>
+            Beschikbaar <span className="tabular-nums">· {pool.length}</span>
+          </p>
+          <Help label="Wat betekenen de knoppen">
+            <span className="grid gap-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="rounded-full bg-krent px-1.5 font-bold text-meel">✓</span> staat op die dienst
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`rounded-full px-1.5 font-bold ${tagClass.mist}`}>+</span> heeft zich ervoor aangemeld: klik om in te plannen
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="rounded-full border border-dashed border-lijn-2 px-1.5 font-bold">+</span> niet voor opgegeven, wel inzetbaar waar nodig
+              </span>
+              <span>Slepen naar een dienst kan ook.</span>
+            </span>
+          </Help>
+        </div>
         {p.drag?.kind === "shift" ? <p className="rounded-md border border-dashed border-lijn-2 px-3 py-2 text-xs text-muted">Laat hier los om iemand van de dienst te halen.</p> : null}
         {pool.length === 0 ? (
           <EmptyState title="Nog niemand voor deze dag." text="Zodra iemand zich voor deze dag aanmeldt, staat die hier. Iemand anders inplannen kan hieronder." />
@@ -74,6 +101,85 @@ export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes:
           </ul>
         ) : null}
       </aside>
+
+      {briefed.length > 0 ? (
+        <section className="grid gap-2 border-t border-lijn pt-4 lg:col-span-2" aria-label="Inlichten en briefing">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+              <p className={fieldLabel}>Inlichten en briefing</p>
+              <Help>
+                Twee berichten per persoon. <b>Je staat ingepland</b>: zodra iemand op het rooster staat, zonder route. <b>Definitieve briefing</b>: de avond ervoor, met de tijden en voor bezorgers de route. Het bericht staat klaar in WhatsApp of je mail; versturen doe je zelf. Zodra je het opent, springt de status mee: megafoon is ingelicht, vlaggetje is definitief.
+              </Help>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented label="Bericht" value={kind} onChange={setKind} options={[["notice", "Je staat ingepland"], ["briefing", "Definitieve briefing"]]} />
+              {onDay.some((s) => p.status(s).step < 2) ? (
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => {
+                    p.mark(onDay, { final: true });
+                    toast(`${day.label} staat op definitief.`);
+                  }}
+                >
+                  Zet de hele dag op definitief
+                </button>
+              ) : (
+                <span className="text-xs font-bold text-kerst-ink">✓ Deze dag is definitief</span>
+              )}
+            </div>
+          </div>
+          <ul className="grid">
+            {briefed.map((name) => {
+              const shifts = onDay.filter((s) => nameKey(s.name) === nameKey(name)).sort((x, y) => minutes(x.start) - minutes(y.start));
+              const m = kind === "briefing" ? p.briefing(name, day.iso) : p.notice(name, shifts);
+              const status = leastStatus(shifts);
+              const sent = (via: "whatsapp" | "mail") => p.mark(shifts, kind === "briefing" ? { informed: via, final: true } : { informed: via });
+              return (
+                <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-lijn py-2 last:border-0">
+                  <Avatar name={name} size={30} />
+                  <span className="min-w-[160px] flex-1">
+                    <span className="block text-sm font-bold text-krent">{name}</span>
+                    <span className="block text-xs tabular-nums text-muted">
+                      {shifts.map((s) => `${laneLabel(s)} ${timeRange(s.start, s.end)}`).join(" · ")}
+                      {m.hasPhone ? "" : " · geen telefoonnummer bekend: WhatsApp vraagt zelf aan wie"}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <StatusMark status={status} words />
+                      {status.step === 0 ? (
+                        <button type="button" className={chipButton} onClick={() => p.mark(shifts, { informed: "" })}>
+                          Weet het al
+                        </button>
+                      ) : null}
+                      {status.step === 1 ? (
+                        <button type="button" className={chipButton} onClick={() => p.mark(shifts, { final: true })}>
+                          Zet op definitief
+                        </button>
+                      ) : null}
+                      {status.step > 0 ? (
+                        <button type="button" className={chipButton} onClick={() => p.mark(shifts, status.step === 2 ? { final: false } : { informed: false })}>
+                          Zet terug
+                        </button>
+                      ) : null}
+                    </span>
+                  </span>
+                  <a className={`${secondaryButton} min-h-[36px] px-3 py-1`} href={m.whatsapp} target="_blank" rel="noreferrer" onClick={() => sent("whatsapp")} aria-label={`Open WhatsApp met het bericht voor ${name}`}>
+                    <Icon name="whatsapp" />
+                    Stuur via WhatsApp
+                  </a>
+                  {m.mail ? (
+                    <a className={`${secondaryButton} min-h-[36px] px-3 py-1`} href={m.mail} onClick={() => sent("mail")} aria-label={`Open een mail met het bericht voor ${name}`}>
+                      <Icon name="mail" />
+                      Stuur via mail
+                    </a>
+                  ) : null}
+                  <CopyButton text={m.message} label="Kopieer bericht" done="Bericht gekopieerd" className={ghostButton} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -87,6 +193,9 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
   // The same shift on the other days; every event of the bar is its own shift, so not for the bar.
   const sameShift = lane.option && lane.role !== "oliebollenbar" ? allLanes.filter((l) => l.option && l.role === lane.role && l.part === lane.part) : [];
   const differs = sameShift.some((l) => l.needed !== lane.needed);
+  // What the orders of now ask for (bezorgen and inpakken), against who signed up.
+  const asked = p.demand(lane);
+  const signedUp = p.signedUp(lane);
 
   return (
     <section
@@ -96,7 +205,7 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="flex flex-wrap items-center gap-2">
-          <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${taskClass[lane.role]}`}>{label}</span>
+          <Tag tone={taskTag[lane.role]}>{label}</Tag>
           <span className="text-sm tabular-nums text-krent">
             {lane.start}–{lane.end}
           </span>
@@ -121,7 +230,28 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
         ) : null}
       </div>
 
-      {differs && !confirmAll ? (
+      {/* Where the number "nodig" comes from. It follows the orders by itself; only a number the planner chose differs. */}
+      {asked ? (
+        <p className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-oliebol">
+          {lane.needed === asked.needed ? (
+            <span title={`${asked.needed} nodig: ${asked.why}`}>
+              Bestellingen vragen {asked.needed} · {signedUp} aangemeld
+            </span>
+          ) : (
+            <>
+              <span title={asked.why}>
+                Zelf ingesteld op {lane.needed} · bestellingen vragen <b className="tabular-nums text-krent">{asked.needed}</b> · {signedUp} aangemeld
+              </span>
+              <button type="button" className={chipButton} onClick={() => p.setNeeded([{ date: lane.date, role: lane.role, part: lane.part, needed: asked.needed }])}>
+                Zet terug op {asked.needed}
+              </button>
+            </>
+          )}
+        </p>
+      ) : null}
+
+      {/* A number taken from this day's orders is not one to copy to every day. */}
+      {differs && !confirmAll && asked?.needed !== lane.needed ? (
         <p className="-mt-1 text-right">
           <button type="button" className={textAction} onClick={() => setConfirmAll(true)}>
             Zet {lane.needed} op alle dagen
@@ -171,9 +301,10 @@ function PlannedRow({ shift, lane, editing, setEditing, p }: { shift: RosterShif
           <button type="button" className="block max-w-full truncate text-left text-sm font-bold text-krent underline-offset-4 hover:underline" onClick={() => p.openPerson(shift.name)}>
             {shift.name}
           </button>
-          {shift.note ? <span className="block text-xs text-oliebol">{shift.note}</span> : null}
+          {plainNote(shift.note) ? <span className="block text-xs text-oliebol">{plainNote(shift.note)}</span> : null}
           {hints.length ? <span className="block text-xs text-muted">{capital(hints.join(" · "))}</span> : null}
         </span>
+        <StatusMark status={p.status(shift)} quiet />
         <button type="button" className={`${textAction} tabular-nums`} aria-expanded={editing} aria-label={`Tijden van ${shift.name} wijzigen, nu ${shift.start} tot ${shift.end}`} onClick={() => setEditing(editing ? null : shift.id)}>
           {shift.start}–{shift.end}
         </button>
@@ -190,7 +321,8 @@ function PlannedRow({ shift, lane, editing, setEditing, p }: { shift: RosterShif
 function ShiftForm({ shift, onClose, p }: { shift: RosterShift; onClose: () => void; p: Planner }) {
   const [start, setStart] = useState(shift.start);
   const [end, setEnd] = useState(shift.end);
-  const [note, setNote] = useState(shift.note);
+  // The planner edits their own remark; the status that rides along in the same column stays as it is.
+  const [note, setNote] = useState(plainNote(shift.note));
   const [error, setError] = useState("");
 
   function submit(e: FormEvent) {
@@ -199,7 +331,7 @@ function ShiftForm({ shift, onClose, p }: { shift: RosterShift; onClose: () => v
     const to = parseTime(end);
     if (!from || !to) return setError("Vul de tijden in als 7:00 en 9:30.");
     if (minutes(to) <= minutes(from)) return setError("De eindtijd ligt vóór de begintijd.");
-    p.save({ id: shift.id, date: shift.date, role: shift.role, part: shift.part, start: from, end: to, name: shift.name, location: shift.location, note: note.trim() });
+    p.save({ id: shift.id, date: shift.date, role: shift.role, part: shift.part, start: from, end: to, name: shift.name, location: shift.location, note: [note.trim(), shift.note.replace(plainNote(shift.note), "").trim()].filter(Boolean).join(" ") });
     onClose();
   }
 
@@ -264,7 +396,7 @@ function PoolRow({ name, person, lanes, p }: { name: string; person?: Volunteer;
           const on = p.roster.some((s) => laneKey(s) === lane.key && nameKey(s.name) === nameKey(name));
           if (on) {
             return (
-              <span key={lane.key} className="rounded bg-kerst-50 px-2 py-1 text-[11px] font-bold text-kerst-ink">
+              <span key={lane.key} className="rounded-full bg-krent px-2.5 py-1 text-[11px] font-bold text-meel">
                 <span className="font-serif">✓</span> {label}
               </span>
             );
@@ -278,7 +410,8 @@ function PoolRow({ name, person, lanes, p }: { name: string; person?: Volunteer;
             <button
               key={lane.key}
               type="button"
-              className={`rounded px-2 py-1 text-[11px] font-bold transition hover:brightness-95 ${can ? taskClass[lane.role] : "bg-vul text-oliebol hover:bg-vul-2"}`}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition hover:brightness-95 ${can ? tagClass[taskTag[lane.role]] : "border border-dashed border-lijn-2 text-oliebol hover:bg-vul"}`}
+              title={can ? "Heeft zich voor deze dienst aangemeld" : "Niet voor deze dienst aangemeld, wel inzetbaar"}
               aria-label={`${name} inplannen op ${label.toLowerCase()}`}
               onClick={() => p.assign(name, lane)}
             >
@@ -288,5 +421,46 @@ function PoolRow({ name, person, lanes, p }: { name: string; person?: Volunteer;
         })}
       </div>
     </li>
+  );
+}
+
+/** The day at a glance: what the orders are, and how the people match (planningscall 1 december). */
+function DaySummary({ demand, lanes, p }: { demand: DayDemand; lanes: Lane[]; p: Planner }) {
+  const staff = (role: "autokoerier" | "inpakken") => {
+    const mine = lanes.filter((l) => l.role === role && l.option);
+    return {
+      needed: mine.reduce((sum, l) => sum + (p.demand(l)?.needed ?? 0), 0),
+      planned: p.roster.filter((s) => mine.some((l) => l.key === laneKey(s))).length,
+      signedUp: p.persons.filter((v) => mine.some((l) => canDo(v, l))).length
+    };
+  };
+  const couriers = staff("autokoerier");
+  const packers = staff("inpakken");
+  if (demand.orders === 0) return <p className="mb-4 text-sm text-oliebol">Nog geen bestellingen. Nodig staat op de standaard.</p>;
+  // A shortage stands next to the number it is about, as a mark of its own.
+  const cell = (label: string, value: string, hint: string, short = 0) => (
+    <div>
+      <dt className={fieldLabel}>{label}</dt>
+      <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-serif text-2xl font-bold tabular-nums leading-tight text-krent">{value}</span>
+        {short > 0 ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-feest-50 px-2 py-0.5 text-[11px] font-bold text-feest-ink" title={`Er hebben zich ${short} mensen te weinig aangemeld voor de bestellingen van nu.`}>
+            <Icon name="warning" className="h-3.5 w-3.5" />
+            {short} tekort
+          </span>
+        ) : null}
+      </dd>
+      <dd className="text-xs text-muted">{hint}</dd>
+    </div>
+  );
+  const match = (s: { signedUp: number }) => `${s.signedUp} aangemeld`;
+  const short = (s: { needed: number; signedUp: number }) => Math.max(0, s.needed - s.signedUp);
+  return (
+    <dl className="mb-5 grid grid-cols-2 gap-x-6 gap-y-3 border-b border-lijn pb-4 sm:grid-cols-4">
+      {cell("Bestellingen", String(demand.orders), `${formatNumber(demand.pieces)} oliebollen · ${demand.deliveries} bezorgen`)}
+      {cell("Specials", String(demand.specials), demand.specials ? "elk een eigen bezorger" : "geen bijzondere")}
+      {cell("Bezorgers", `${couriers.planned} / ${couriers.needed}`, match(couriers), short(couriers))}
+      {cell("Inpakkers", `${packers.planned} / ${packers.needed}`, match(packers), short(packers))}
+    </dl>
   );
 }

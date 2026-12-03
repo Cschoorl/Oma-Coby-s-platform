@@ -12,7 +12,8 @@ import { laneLabel, nameKey, type RosterDay } from "./roster";
  */
 export function InformCard({ days, p, onPickDay }: { days: RosterDay[]; p: Planner; onPickDay: (date: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  // Whose mail is about to go out: "alle", or the name of one person.
+  const [confirm, setConfirm] = useState<string | null>(null);
   const coming = p.roster.filter((s) => s.date >= p.today);
   const fresh = coming.filter((s) => p.status(s).step === 0);
   const byPerson = new Map<string, RosterShift[]>();
@@ -38,22 +39,23 @@ export function InformCard({ days, p, onPickDay }: { days: RosterDay[]; p: Plann
         <button type="button" className={chipButton} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Verberg" : "Laat zien"}
         </button>
-        <button type="button" className={`${chipButton} !bg-krent !text-meel`} disabled={p.mailing} onClick={() => setConfirm(true)}>
+        <button type="button" className={`${chipButton} !bg-krent !text-meel`} disabled={p.mailing} onClick={() => setConfirm("alle")}>
           <Icon name="mail" className="h-3.5 w-3.5" />
           {p.mailing ? "Mailen…" : `Mail ze alle ${rows.length}`}
         </button>
       </p>
       {confirm ? (
         <ConfirmPanel
-          confirmLabel="Ja, verstuur de mails"
-          onCancel={() => setConfirm(false)}
+          confirmLabel={confirm === "alle" ? "Ja, verstuur de mails" : "Ja, verstuur de mail"}
+          onCancel={() => setConfirm(null)}
           onConfirm={() => {
-            setConfirm(false);
-            p.mailNew();
+            const one = rows.find((r) => nameKey(r[0].name) === confirm);
+            setConfirm(null);
+            p.mailNew(one);
           }}
         >
           <p>
-            Er gaat een mail naar <b>{rows.map((r) => r[0].name).join(", ")}</b> met de dagen waarop ze zijn ingepland, zonder route. Daarna staan ze op ingelicht. Wie geen e-mailadres heeft, krijgt niets; die zie je daarna nog in deze lijst.
+            Er gaat een mail naar <b>{confirm === "alle" ? rows.map((r) => r[0].name).join(", ") : rows.find((r) => nameKey(r[0].name) === confirm)?.[0].name}</b> met de dagen waarop {confirm === "alle" ? "ze zijn" : "die is"} ingepland, zonder route. Daarna {confirm === "alle" ? "staan ze" : "staat die"} op ingelicht. Wie geen e-mailadres heeft, krijgt niets.
           </p>
         </ConfirmPanel>
       ) : null}
@@ -86,10 +88,10 @@ export function InformCard({ days, p, onPickDay }: { days: RosterDay[]; p: Plann
                   Stuur via WhatsApp
                 </a>
                 {m.mail ? (
-                  <a className={`${secondaryButton} min-h-[36px] px-3 py-1`} href={m.mail} onClick={() => told(shifts, "mail")} aria-label={`Open een mail met het bericht voor ${name}`}>
+                  <button type="button" className={`${secondaryButton} min-h-[36px] px-3 py-1`} disabled={p.mailing} onClick={() => setConfirm(nameKey(name))} aria-label={`Stuur ${name} de mail`}>
                     <Icon name="mail" />
-                    Stuur via mail
-                  </a>
+                    Stuur mail
+                  </button>
                 ) : null}
                 <CopyButton text={m.message} label="Kopieer" done="Gekopieerd" className={ghostButton} />
                 <button type="button" className={chipButton} onClick={() => told(shifts, "")}>

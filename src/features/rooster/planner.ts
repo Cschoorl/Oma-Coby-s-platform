@@ -70,8 +70,8 @@ export interface Planner {
   /** Sets that status on shifts; `via` is how they were told. */
   mark: (shifts: RosterShift[], change: StatusChange) => void;
   today: string;
-  /** Mails everyone who is planned and has not heard yet (needs the script of 3 december). */
-  mailNew: () => void;
+  /** Mails who is planned and has not heard yet: everyone, or only these shifts (needs the script of 3 december). */
+  mailNew: (shifts?: RosterShift[]) => void;
   mailing: boolean;
 }
 

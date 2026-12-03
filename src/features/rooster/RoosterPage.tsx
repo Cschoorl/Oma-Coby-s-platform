@@ -201,11 +201,11 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     },
     today: todayIso(),
     mailing,
-    mailNew: () => {
+    mailNew: (only) => {
       setError(null);
       setMailing(true);
       run(async () => {
-        const r = await backend.notifyPlanned(session);
+        const r = await backend.notifyPlanned(session, only?.map((s) => s.id));
         const rest = [r.noAddress.length ? `${r.noAddress.join(", ")}: geen e-mailadres` : "", r.failed.length ? `${r.failed.join(", ")}: niet gelukt` : ""].filter(Boolean).join(". ");
         toast(`${r.sent.length} ${r.sent.length === 1 ? "mail" : "mails"} verstuurd.${rest ? ` ${rest}.` : ""}`);
       })

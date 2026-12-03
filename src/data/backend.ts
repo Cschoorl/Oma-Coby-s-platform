@@ -280,7 +280,8 @@ export interface Backend {
   /** Beheer › Rooster: how many people a shift needs, for one or more days at once. */
   setNeeded(session: Session, entries: NeededInput[]): Promise<SavedVersion | void>;
   /** Beheer › Rooster: mails everyone who is planned and has not heard yet, and sets them on ingelicht. */
-  notifyPlanned(session: Session): Promise<NotifyResult>;
+  /** With `ids`: only for those shifts (one person); without: everyone who has not heard yet. */
+  notifyPlanned(session: Session, ids?: string[]): Promise<NotifyResult>;
 }
 
 export interface NotifyResult {
@@ -592,8 +593,8 @@ function createAppsScriptBackend(url: string): Backend {
       const { name, ...rest } = shift;
       return call<SavedVersion>("saveShift", withSession(session, { ...rest, volunteer: name }));
     },
-    async notifyPlanned(session) {
-      return call<NotifyResult>("notifyPlanned", withSession(session, {}));
+    async notifyPlanned(session, ids) {
+      return call<NotifyResult>("notifyPlanned", withSession(session, ids?.length ? { ids } : {}));
     },
     async removeShift(session, id) {
       return call<SavedVersion>("removeShift", withSession(session, { id }));
@@ -1560,7 +1561,7 @@ function createDemoBackend(notice?: string): Backend {
         else store.roster[at] = saved;
       });
     },
-    async notifyPlanned() {
+    async notifyPlanned(_session, ids) {
       await delay(400);
       const result: NotifyResult = { sent: [], noAddress: [], failed: [] };
       const now = new Date();
@@ -1568,7 +1569,7 @@ function createDemoBackend(notice?: string): Backend {
       mutate((store) => {
         const email = new Map(store.volunteers.map((v) => [v.name.trim().toLowerCase(), v.email]));
         for (const shift of store.roster ?? []) {
-          if (shift.date < today || /\[ingelicht/i.test(shift.note)) continue;
+          if (shift.date < today || /\[ingelicht/i.test(shift.note) || (ids?.length && !ids.includes(shift.id))) continue;
           const list = email.get(shift.name.trim().toLowerCase()) ? result.sent : result.noAddress;
           if (!list.includes(shift.name)) list.push(shift.name);
           // Demo: no mail goes out, the status is set as the script would.

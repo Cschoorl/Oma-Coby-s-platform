@@ -4,6 +4,7 @@ import type { DashboardState } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { Badge, Card, Notice, SectionTitle, Segmented, fieldLabel, ghostButton, inputClass, primaryButton, toast } from "../../components/ui";
 import { OrderFilters } from "./OrderFilters";
+import { AddressSearch } from "../business/AddressSearch";
 import { momentLabel } from "../business/business";
 import { TYPE_CHOICES } from "../../lib/categories";
 import { changesFor, fieldLabel as changeLabel, formatChangeTime, formatChangeValue, orderFieldValue, ROUTE_FIELDS, type OrderField, type OrderFieldChange } from "../../lib/orderChanges";
@@ -168,7 +169,16 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
         {draft.fulfilment === "bezorgen" ? (
           <fieldset className="grid gap-2">
             <legend className={fieldLabel}>Adres</legend>
-            <input className={`${inputClass} ${mark("address")}`} value={draft.address} onChange={(e) => set("address")(e.target.value)} placeholder="Straat en huisnummer" aria-label="Adres" />
+            <AddressSearch
+              id={`adres-${order.id}`}
+              value={draft.address}
+              onChange={set("address")}
+              onPick={(a) => setDraft((d) => ({ ...d, address: a.street, postalCode: a.postalCode, city: a.city }))}
+              listLabel="Adressen"
+              label="Adres"
+              placeholder="Straat en huisnummer"
+              inputClassName={mark("address")}
+            />
             <div className="grid grid-cols-[8rem_1fr] gap-2">
               <input className={`${inputClass} ${mark("postalCode")}`} value={draft.postalCode} onChange={(e) => set("postalCode")(e.target.value)} placeholder="Postcode" aria-label="Postcode" />
               <input className={`${inputClass} ${mark("city")}`} value={draft.city} onChange={(e) => set("city")(e.target.value)} placeholder="Plaats" aria-label="Plaats" />

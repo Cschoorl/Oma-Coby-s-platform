@@ -22,6 +22,7 @@ en de kleuren in [`tailwind.config.js`](../tailwind.config.js).
 3. Status: klaar = kerstbomen, aandacht = gouwe ouwe, probleem = feest. Altijd als lichte tint met donkere tekst (`bg-kerst-50 text-kerst-ink`), en altijd met een teken (✓, ~, !) of woord erbij, nooit alleen kleur.
 4. Taken hebben overal dezelfde kleur (`taskClass`): inpakken gouwe ouwe, fiets kerstbomen, auto feest, bar oliebol.
 5. Alleen een licht thema, met het donkere logo.
+6. Een label dat iets benoemt zonder oordeel (de taak in het rooster, "✦ Special" bij Routes) is een `Tag`: een rond pilletje in een zachte tint van de poppetjeskleuren (lavendel, mistblauw, perzik). Zo leest het niet als goed, let op of fout. Status blijft een `Badge` in kerstbomen, gouwe ouwe of feest. Een kleine actie in een rij is een pilknop (`chipButton`), geen onderstreepte grijze tekst.
 
 ## Letters
 
@@ -44,7 +45,7 @@ en de kleuren in [`tailwind.config.js`](../tailwind.config.js).
 
 1. Een persoon staat er altijd met naam en eigen poppetje (`Avatar`, `NameTag` in `src/components/Avatar.tsx`), nooit als "Jij".
 2. Het poppetje is een getekend oudje in vlakke kleur, zonder outlines: een breed, zacht-rechthoekig gezicht op een rond vlak in een bleke tint van de gezichtskleur. Ogen, wenkbrauwen (balkjes, geen lijntjes) en mond zijn dichte vormen in een donkere tint van die kleur. Contrast doet het werk, niet lijnen. Alle gezichten hebben dezelfde bouw en kijken vriendelijk: glimlach, lach, tevreden of knipoog.
-3. De gezichtskleuren zijn zes iets vergrijsde, op elkaar afgestemde tinten: lavendel, saliegroen, perzik, honinggeel, mistblauw en oudroze. Geen huidtinten en geen felle snoepkleuren. Het haar is warm (crème, zand, taupe, verbleekt kastanje), nooit koel grijs: dat maakt van een blauw of lila gezicht een Smurf. Alle blosjes zijn hetzelfde zachte zalmroze (`#D99294`). Hoeden en mutsen krijgen een van de andere vijf kleuren. Deze kleuren zijn alleen voor de poppetjes, net als bij de discozaal.
+3. De gezichtskleuren zijn zes iets vergrijsde, op elkaar afgestemde tinten: lavendel, saliegroen, perzik, honinggeel, mistblauw en oudroze. Geen huidtinten en geen felle snoepkleuren. Het haar is warm (crème, zand, taupe, verbleekt kastanje), nooit koel grijs: dat maakt van een blauw of lila gezicht een Smurf. Alle blosjes zijn hetzelfde zachte zalmroze (`#D99294`). Hoeden en mutsen krijgen een van de andere vijf kleuren. Deze kleuren zijn voor de poppetjes en, als lichte tint, voor labels zonder oordeel (`Tag`, zie Kleur 6).
 4. Er zijn twee tekeningen van hetzelfde poppetje. De grote (vanaf 44 px) heeft kleine details zoals lachlijntjes, plukjes en het bloemetje op de hoed. De kleine (rooster, lijsten, naamlabels) is een eigen vereenvoudigde versie, geen verkleinde kopie: alleen de grote vormen, iets vollere kleuren, ingezoomd op het gezicht.
 5. Je eigen kleur zit in het poppetje, niet in de naam of de pil. Naamlabels blijven neutraal (zacht vlak, naam in krent), want kleur op een pil leest als de bezettingskleuren (roze te weinig, geel bijna, groen genoeg) en de taakkleuren. Alleen je eigen naam staat in gouwe ouwe.
 6. Het poppetje krijgt ademruimte: in een naamlabel 3 px rondom, zodat het de rand niet raakt.
@@ -54,6 +55,7 @@ en de kleuren in [`tailwind.config.js`](../tailwind.config.js).
 ## Gedrag
 
 1. Elk scherm beantwoordt één vraag; de stand staat boven de lijst.
+   Op het scherm staat alleen wat je ziet en wat je kunt doen: een kop, een getal, een knop met een werkwoord. Uitleg over hoe iets werkt staat achter het i-knopje (`Help`, of `help` op `SectionTitle`) of in een `title` op het getal, niet als alinea onder de kop. Een ondertitel is hooguit één korte regel.
 2. Geen pop-ups van de browser (`window.confirm`, `window.prompt`): bevestigen gebeurt in de pagina met `ConfirmPanel`.
 3. Elke staat is ontworpen: laden (`Skeleton`), leeg (`EmptyState`), fout (`Notice tone="error"`), verouderd en demo.
 4. Na kopiëren altijd "Gekopieerd" (`CopyButton`).

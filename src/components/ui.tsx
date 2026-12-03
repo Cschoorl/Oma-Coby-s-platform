@@ -43,11 +43,37 @@ export function Card({ children, className = "", tone }: { children: ReactNode; 
   return <section className={`${base} ${className}`}>{children}</section>;
 }
 
-export function SectionTitle({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
+/**
+ * Uitleg achter een knopje: het scherm zelf zegt alleen wat je kunt doen, wie wil weten hoe het werkt klikt op
+ * de i. `Help` zet de knop neer en, eenmaal open, de tekst over de volle breedte eronder (in een flex-wrap rij).
+ */
+export function Help({ children, label = "Uitleg" }: { children: ReactNode; label?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={`inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full font-serif text-[13px] font-bold italic leading-none transition ${open ? "bg-krent text-meel" : "bg-vul text-oliebol hover:bg-vul-2"}`}
+        aria-expanded={open}
+        aria-label={open ? `${label} verbergen` : label}
+        title={label}
+        onClick={() => setOpen(!open)}
+      >
+        i
+      </button>
+      {open ? <div className="basis-full rounded-md bg-vul px-3 py-2 text-xs leading-relaxed text-oliebol">{children}</div> : null}
+    </>
+  );
+}
+
+export function SectionTitle({ title, subtitle, action, help }: { title: string; subtitle?: ReactNode; action?: ReactNode; help?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 className="font-serif text-xl font-bold leading-tight text-krent">{title}</h2>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <h2 className="font-serif text-xl font-bold leading-tight text-krent">{title}</h2>
+          {help ? <Help>{help}</Help> : null}
+        </div>
         {subtitle ? <p className="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
       </div>
       {action}
@@ -100,6 +126,29 @@ const badgeTones: Record<BadgeTone, string> = {
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: BadgeTone }) {
   return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 text-[11px] font-bold ${badgeTones[tone]}`}>{children}</span>;
 }
+
+/**
+ * Labels die iets benoemen zonder een oordeel te geven (een taak, "special"): de zachte kleuren van de
+ * poppetjes, zodat ze niet lezen als goed (groen), let op (geel) of fout (rood). Status blijft `Badge`.
+ */
+export type TagTone = "lavendel" | "mist" | "perzik";
+
+const tagTones: Record<TagTone, string> = {
+  lavendel: "bg-[#e9e4f5] text-[#463a72]",
+  mist: "bg-[#dfe8f1] text-[#2c4660]",
+  perzik: "bg-[#f8e3d8] text-[#74391f]"
+};
+
+export function Tag({ children, tone = "lavendel" }: { children: ReactNode; tone?: TagTone }) {
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tagTones[tone]}`}>{children}</span>;
+}
+
+/** De labelkleur per taak in het rooster. */
+export const taskTag: Record<string, TagTone> = { inpakken: "mist", fietskoerier: "mist", autokoerier: "lavendel", oliebollenbar: "perzik" };
+export const tagClass = tagTones;
+
+/** Kleine knop in een rij: een pilletje, geen onderstreepte tekst. */
+export const chipButton = "inline-flex min-h-[28px] items-center gap-1 rounded-full bg-vul px-3 text-[11px] font-bold text-krent transition hover:bg-vul-2 disabled:opacity-40";
 
 /** Elke taak heeft overal dezelfde kleur: in de agenda, op de vrijwilligerskaart en in de bezetting. */
 export const taskClass: Record<string, string> = {
@@ -348,6 +397,31 @@ const iconPaths: Record<string, ReactNode> = {
     </>
   ),
   check: <path d="m5 12 5 5 9-10" />,
+  warning: (
+    <>
+      <path d="M12 4 21.5 20h-19z" />
+      <path d="M12 10v4.5M12 17v.3" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  // Ingelicht: de toeter die het nieuws brengt. Definitief: de vlag staat.
+  horn: (
+    <>
+      <path d="M4 10v4h3l8 4.5v-13L7 10z" />
+      <path d="M18.5 9.5a4 4 0 0 1 0 5" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M6 21V4" />
+      <path d="M6 5h11l-2.5 4 2.5 4H6" />
+    </>
+  ),
   download: <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />,
   share: (
     <>

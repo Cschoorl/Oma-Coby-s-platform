@@ -188,7 +188,42 @@ export const PLANNING = {
   capacity: 1500,
   /** Average speed in km/h over the road; the road is about 1.3× the straight line. */
   speed: { autoStad: 30, autoSnelweg: 70 },
-  roadFactor: 1.3
+  roadFactor: 1.3,
+  /**
+   * Stops per trip (planningscall 1 december, Raquel): in Amsterdam en omgeving (zone 1) haal je er in een
+   * dagdeel vier à vijf, met een adres daarbuiten twee à drie.
+   */
+  maxStops: { regio: 5, daarbuiten: 3 },
+  /** A fixed early delivery ("vóór 10:00", "vóór 9:00") is a special and the first stop of its trip. Minutes after midnight. */
+  earlyUntil: 10 * 60,
+  /**
+   * A trip that would be late leaves earlier by itself, but not before this time: the oliebollen have to be
+   * packed first (inpakken starts at 7:00). A first estimate, not yet agreed with Raquel and Misha.
+   */
+  earliestStart: "07:30",
+  /**
+   * Inpakkers per dag (Raquel, 2 december, uit de sheet van vorig jaar): twee op een gewone dag, drie op de
+   * dagen waarop zij de topdrukte verwacht.
+   */
+  packers: { base: 2, peak: 3, peakDays: ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"] },
+  /** Dagen waarop Mark topdrukte verwacht (2 december). Alleen een label in het rooster. */
+  busyDays: ["2026-12-17", "2026-12-18", "2026-12-23", "2026-12-24", "2026-12-30", "2026-12-31"]
+};
+
+/**
+ * Specials (planningscall 1 december): bestellingen die niet in een gewone rit passen en een eigen bezorger
+ * krijgen. Het platform herkent ze aan grootte, afstand en binnenstad (hieronder) en aan een vaste vroege tijd
+ * (PLANNING.earlyUntil); met de hand aan- of uitzetten komt er pas bij als het Apps Script een kolom voor het
+ * label heeft (docs/apps-script-wijzigingen-planning.md).
+ * De getallen zijn een eerste inschatting en nog niet met Raquel en Misha afgestemd.
+ */
+export const SPECIALS = {
+  /** Vanaf zo veel oliebollen past een bestelling niet meer naast andere in een personenauto (15 dozen). */
+  minBollen: 750,
+  /** Vanaf zo veel kilometer enkele reis vanaf de bakkerij is een adres een rit op zich. */
+  farKm: 50,
+  /** Postcodes van de binnenstad van Amsterdam waar je met de auto slecht komt: Burgwallen (Dam, Wallen) en Nieuwmarkt. */
+  centrePostcodes: ["1011", "1012"]
 };
 
 export const CONTACT_EMAIL = "planning@omacobysoliebollenbar.nl";

@@ -3,6 +3,7 @@ import { ACTIVE_ROLES, VOLUNTEER_ROLES } from "../../types/dashboard";
 import { BAR_EVENTS, SEASON_WORKDAYS, SIGNUP_OPTIONS, STAFFING_TARGETS, isoDayLabel } from "../../config";
 import { dayKey } from "../../utils/staffing";
 import { toSlot } from "../volunteers/availability";
+import { plainNote } from "./status";
 
 /*
  * The rooster: per day the shifts (lanes), how many people each needs, who is planned and who could.
@@ -206,6 +207,8 @@ export function newShift(lane: Lane, name: string): RosterShiftInput {
 /** A planned shift on another lane. To another day of the same shift the times stay as set; another task gets its own times. */
 export function moveShift(shift: RosterShift, lane: Lane): RosterShiftInput {
   const sameShift = shift.role === lane.role && shift.part === lane.part;
+  // Another day or another task is news: what they were told no longer holds.
+  const note = sameShift && shift.date === lane.date ? shift.note : plainNote(shift.note);
   return {
     id: shift.id,
     date: lane.date,
@@ -215,7 +218,7 @@ export function moveShift(shift: RosterShift, lane: Lane): RosterShiftInput {
     end: sameShift ? shift.end : lane.end,
     name: shift.name,
     location: lane.location,
-    note: shift.note
+    note
   };
 }
 

@@ -1,4 +1,4 @@
-import type { ChangeEntry, DashboardState, RouteInfo, Volunteer } from "../../types/dashboard";
+import type { ChangeEntry, DashboardState, RosterShift, RouteInfo, Volunteer } from "../../types/dashboard";
 import { routeChangedAfter } from "../../lib/orderChanges";
 import { effectiveCourier } from "../../utils/orderUtils";
 import type { Order } from "../../types/order";
@@ -203,13 +203,44 @@ export function courierAvailability(v: Volunteer, isoDate: string): Availability
   return Array.from(byPart.values()).sort((a, b) => a.start - b.start);
 }
 
+const personKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
 /**
- * Departure of a trip that has no saved route yet: the start of the dagdeel the courier signed up
- * for, else the default for the dagdeel.
+ * Who is on the rooster for bezorgen on a day, with the times of their shift per dagdeel. Routes follows the
+ * rooster: once someone is planned for bezorgen that day, only they drive. An empty map means nobody is
+ * planned yet; then Routes falls back on who signed up.
  */
-export function defaultStart(volunteers: Volunteer[], isoDate: string, courier: string, part: string): string {
+export function rosterCouriers(roster: RosterShift[] | undefined, isoDate: string): Map<string, { name: string; slots: Availability[] }> {
+  const out = new Map<string, { name: string; slots: Availability[] }>();
+  for (const s of roster ?? []) {
+    if (s.date !== isoDate || s.role !== "autokoerier") continue;
+    const entry = out.get(personKey(s.name)) ?? { name: s.name.trim(), slots: [] };
+    entry.slots.push({ part: s.part, start: toMinutes(s.start), end: toMinutes(s.end) });
+    entry.slots.sort((a, b) => a.start - b.start);
+    out.set(personKey(s.name), entry);
+  }
+  return out;
+}
+
+/** When a courier can drive that day: their shifts on the rooster once the rooster has bezorgers, else their signup. */
+export function drivesOn(v: Volunteer, isoDate: string, roster?: RosterShift[]): Availability[] {
+  const planned = rosterCouriers(roster, isoDate);
+  return planned.size > 0 ? planned.get(personKey(v.name))?.slots ?? [] : courierAvailability(v, isoDate);
+}
+
+/** On the rooster for bezorgen that day (and dagdeel, when both are known). */
+export function onRoster(roster: RosterShift[] | undefined, isoDate: string, name: string, part = ""): boolean {
+  const slots = rosterCouriers(roster, isoDate).get(personKey(name))?.slots ?? [];
+  return slots.some((s) => !part || !s.part || s.part === part);
+}
+
+/**
+ * Departure of a trip that has no saved route yet: the start of the courier's shift on the rooster, else of
+ * the dagdeel they signed up for, else the default for the dagdeel.
+ */
+export function defaultStart(volunteers: Volunteer[], isoDate: string, courier: string, part: string, roster?: RosterShift[]): string {
   const v = findVolunteer(volunteers, courier);
-  const slot = v ? courierAvailability(v, isoDate).find((a) => a.part === part) : undefined;
+  const slot = v ? drivesOn(v, isoDate, roster).find((a) => a.part === part) : undefined;
   return slot ? toHhmm(slot.start) : ROUTE_START_TIMES[part] ?? ROUTE_START_TIMES[""];
 }
 

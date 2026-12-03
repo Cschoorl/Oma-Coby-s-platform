@@ -1,8 +1,9 @@
-import type { Volunteer } from "../../types/dashboard";
+import type { Volunteer, RosterShift } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { PLANNING } from "../../config";
 import { stopAddress } from "../../utils/orderUtils";
-import { courierAvailability, findVolunteer, homeAddress, orderPart, orderWindow, toHhmm } from "./routeUtils";
+import { drivesOn, findVolunteer, homeAddress, orderPart, orderWindow, toHhmm } from "./routeUtils";
+import { isEarly, maxStopsFor } from "./specials";
 
 /*
  * Automatic planning of one delivery day.
@@ -15,6 +16,9 @@ import { courierAvailability, findVolunteer, homeAddress, orderPart, orderWindow
  * every stop is reached within its time slot, the trip fits in the dagdeel and the bollen fit in
  * the car (we deliver by car only). Travel times are estimates from straight-line distance; Google Maps
  * calculates the real route afterwards.
+ *
+ * Two rules from the planners (1 december): a trip has at most PLANNING.maxStops stops (fewer once it
+ * leaves Amsterdam en omgeving), and a fixed early delivery ("vóór 10:00") is the first stop.
  */
 
 export interface Point {
@@ -65,6 +69,8 @@ export interface PlanInput {
   start: Point;
   points: Record<string, Point | null>;
   minutesPerStop: number;
+  /** The rooster: once it has bezorgers for this day, only they get trips. */
+  roster?: RosterShift[];
 }
 
 const R = 6371;
@@ -112,6 +118,9 @@ function simulate(run: PlanRun, stops: Order[], ctx: Ctx, strict: boolean): Simu
   let km = 0;
   let ok = true;
   const etas: number[] = [];
+  // A fixed early delivery comes before every stop without one.
+  const lastEarly = stops.reduce((last, o, i) => (isEarly(o) ? i : last), -1);
+  if (stops.some((o, i) => i < lastEarly && !isEarly(o))) ok = false;
   for (const order of stops) {
     const p = ctx.point(order);
     const d = roadKm(pos, p);
@@ -136,6 +145,8 @@ function simulate(run: PlanRun, stops: Order[], ctx: Ctx, strict: boolean): Simu
   const doneAt = run.endsAtHome ? finish : finish + backMinutes;
   if (doneAt > run.end + 10) ok = false;
   if (strict && stops.reduce((s, o) => s + pieces(o), 0) > run.capacity) ok = false;
+  // Stops fixed by hand may go over the maximum; the planner adds no more to such a trip.
+  if (strict && stops.length > maxStopsFor(stops)) ok = false;
   return { ok, etas, finish, travel, km };
 }
 
@@ -213,7 +224,7 @@ export function makePlan(input: PlanInput): Plan {
 
   // Trips: every courier signed up for this day, one per dagdeel; the last one ends at home.
   for (const v of input.volunteers) {
-    const slots = courierAvailability(v, input.date);
+    const slots = drivesOn(v, input.date, input.roster);
     if (slots.length === 0) continue;
     const address = homeAddress(v);
     const homePoint = address ? input.points[address] ?? null : null;
@@ -309,7 +320,8 @@ export function makePlan(input: PlanInput): Plan {
       }
       const at = bestInsertion(run, order, ctx);
       if (!at) {
-        reasons.add(run.stops.reduce((s, x) => s + pieces(x.order), 0) + pieces(order) > run.capacity ? "vol" : "tijd");
+        const next = [...run.stops.map((s) => s.order), order];
+        reasons.add(next.reduce((s, o) => s + pieces(o), 0) > run.capacity ? "vol" : next.length > maxStopsFor(next) ? "stops" : "tijd");
         continue;
       }
       // Extra travel time, plus part of the time the trip is already busy, so the work is spread
@@ -329,11 +341,13 @@ export function makePlan(input: PlanInput): Plan {
           ? `Niemand heeft zich als koerier voor de ${part} aangemeld.`
           : reasons.has("tijd")
             ? "Past bij niemand meer binnen de tijd (dagdeel of gevraagde tijd)."
-            : reasons.has("vol")
-              ? "Er is geen plek meer: de auto's zitten vol."
-              : reasons.has("capaciteit")
-                ? `Meer dan ${PLANNING.capacity} oliebollen: past niet in één auto.`
-                : "Past bij geen enkele koerier.";
+            : reasons.has("stops")
+              ? `De ritten zitten aan hun maximum: ${PLANNING.maxStops.regio} stops in Amsterdam en omgeving, ${PLANNING.maxStops.daarbuiten} met een adres daarbuiten.`
+              : reasons.has("vol")
+                ? "Er is geen plek meer: de auto's zitten vol."
+                : reasons.has("capaciteit")
+                  ? `Meer dan ${PLANNING.capacity} oliebollen: past niet in één auto.`
+                  : "Past bij geen enkele koerier.";
     unassigned.push({ order, reason });
   }
 

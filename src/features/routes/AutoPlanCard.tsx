@@ -6,13 +6,17 @@ import { Badge, Card, Notice, OliebolLoader, SectionTitle, fieldLabel, formatDay
 import { PLANNING } from "../../config";
 import { effectiveCourier, stopAddress } from "../../utils/orderUtils";
 import { describeWindow, makePlan, type Plan } from "./planner";
-import { courierAvailability, homeAddress, toHhmm } from "./routeUtils";
+import { drivesOn, homeAddress, rosterCouriers, toHhmm } from "./routeUtils";
 
 interface AutoPlanCardProps {
   state: DashboardState;
   session: Session;
   date: string;
   orders: Order[];
+  /** Specials that already have a courier: they stay with that courier, whatever the checkbox says. */
+  fixedIds?: string[];
+  /** Specials without a courier: left out of the proposal, they get a courier by hand. */
+  apart?: number;
   run: (change: () => Promise<unknown>) => Promise<void>;
   /** After applying: calculate the real routes with Google Maps, trip by trip. */
   onApplied: (trips: Array<{ courier: string; part: string; startTime: string; endAddress: string; orders: Order[] }>) => Promise<void>;
@@ -23,14 +27,16 @@ interface AutoPlanCardProps {
  * Makes a proposal for who delivers what: by the dagdeel people signed up for as autokoerier, the
  * time per stop, every trip starting at the loods and the last trip ending near home.
  */
-export function AutoPlanCard({ state, session, date, orders, run, onApplied, isDemo }: AutoPlanCardProps) {
+export function AutoPlanCard({ state, session, date, orders, fixedIds = [], apart = 0, run, onApplied, isDemo }: AutoPlanCardProps) {
   const [keepManual, setKeepManual] = useState(true);
   const [perStop, setPerStop] = useState(PLANNING.minutesPerStop);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState<"plan" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const couriers = state.volunteers.filter((v) => courierAvailability(v, date).length > 0);
+  // The rooster decides who drives; as long as nobody is planned for bezorgen, who signed up for the day.
+  const fromRoster = rosterCouriers(state.roster, date).size > 0;
+  const couriers = state.volunteers.filter((v) => drivesOn(v, date, state.roster).length > 0);
   const manual = orders.filter((o) => effectiveCourier(o, state.meta[o.id])).length;
 
   async function propose() {
@@ -42,8 +48,11 @@ export function AutoPlanCard({ state, session, date, orders, run, onApplied, isD
       const geo = await backend.geocode(session, addresses);
       if (!geo.start.point) throw new Error(`Het adres van de loods (${geo.start.address}) is niet gevonden.`);
       const locked: Record<string, string> = {};
-      if (keepManual) for (const o of orders) if (effectiveCourier(o, state.meta[o.id])) locked[o.id] = effectiveCourier(o, state.meta[o.id]);
-      setPlan(makePlan({ orders, volunteers: state.volunteers, date, locked, start: geo.start.point, points: geo.points, minutesPerStop: perStop }));
+      for (const o of orders) {
+        const courier = effectiveCourier(o, state.meta[o.id]);
+        if (courier && (keepManual || fixedIds.includes(o.id))) locked[o.id] = courier;
+      }
+      setPlan(makePlan({ orders, volunteers: state.volunteers, date, locked, start: geo.start.point, points: geo.points, minutesPerStop: perStop, roster: state.roster }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Het voorstel maken is mislukt.");
     } finally {
@@ -80,8 +89,8 @@ export function AutoPlanCard({ state, session, date, orders, run, onApplied, isD
   return (
     <Card>
       <SectionTitle
-        title="Automatisch indelen"
-        subtitle={`Een voorstel voor ${formatDayLabel(date)}: wie wanneer kan, ${perStop} minuten per stop, elke rit vanaf de loods en de laatste rit eindigt zo dicht mogelijk bij huis.`}
+        title="Stap 1 · Wie rijdt wat?"
+        help={`Verdeelt de gewone bezorgingen van ${formatDayLabel(date)} over de bezorgers op het rooster (staat daar nog niemand, dan over wie zich aanmeldde). Hooguit ${PLANNING.maxStops.regio} stops per rit, ${PLANNING.maxStops.daarbuiten} met een adres buiten Amsterdam en omgeving; elke rit start bij de loods en de laatste eindigt zo dicht mogelijk bij huis. Specials doen niet mee: die geef je hieronder zelf een bezorger. Er verandert pas iets als je het voorstel overneemt.`}
       />
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">
@@ -93,11 +102,12 @@ export function AutoPlanCard({ state, session, date, orders, run, onApplied, isD
           Bestaande indeling houden{manual ? ` (${manual})` : ""}
         </label>
         <button type="button" className={primaryButton} disabled={busy !== null || orders.length === 0} onClick={() => void propose()}>
-          {plan ? "Opnieuw voorstellen" : "Maak een voorstel"}
+          {plan ? "Opnieuw verdelen" : "Verdeel de bezorgingen"}
         </button>
       </div>
       <p className="mt-2 text-xs text-muted">
-        {couriers.length} {couriers.length === 1 ? "koerier heeft" : "koeriers hebben"} zich voor deze dag aangemeld. Er verandert pas iets als je het voorstel overneemt.
+        {fromRoster ? `${couriers.length} ${couriers.length === 1 ? "bezorger" : "bezorgers"} op het rooster` : `Nog niemand op het rooster: ${couriers.length} aangemeld`}
+        {apart > 0 ? ` · ${apart} ${apart === 1 ? "special" : "specials"} apart` : ""}.
         {isDemo ? " Demo: afstanden zijn geschat op plaatsnaam." : ""}
       </p>
 

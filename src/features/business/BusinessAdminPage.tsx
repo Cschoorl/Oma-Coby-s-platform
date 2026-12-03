@@ -6,7 +6,10 @@ import { Badge, Card, ConfirmPanel, CopyButton, EmptyState, Icon, Note, Notice, 
 import { Drawer } from "../../components/Drawer";
 import { BUSINESS_DEFAULTS, BUSINESS_LARGE } from "../../config";
 import { appLink } from "../../lib/router";
-import { areaName, longDay, momentLabel, pakketName, sourceLabel } from "./business";
+import { areaName, businessToOrder, longDay, momentLabel, pakketName, sourceLabel } from "./business";
+import { patches } from "../../lib/patches";
+import type { Patch } from "../../lib/useDashboard";
+import { specialReasons } from "../routes/specials";
 import { impactOf, linkedinText, openCertificate } from "./impact";
 
 const occasionLabel = { borrel: "Borrel", event: "Event", relatiegeschenk: "Relatiegeschenk" } as const;
@@ -37,13 +40,17 @@ function flags(b: BusinessOrder): Array<[BadgeTone, string]> {
   if (b.status === "nieuw" && days <= 3) out.push(["probleem", days <= 0 ? "! Dag is voorbij" : `! Over ${days} ${days === 1 ? "dag" : "dagen"}`]);
   if (b.fulfilment === "afhalen") out.push(["aandacht", "~ Afhalen"]);
   if (b.withRaisins > BUSINESS_LARGE || b.withoutRaisins > BUSINESS_LARGE) out.push(["aandacht", `~ Meer dan ${formatNumber(BUSINESS_LARGE)}`]);
-  if (b.moment === "voor10") out.push(["aandacht", "~ Vóór 10:00 aangevraagd"]);
+  if (b.moment === "voor10" && b.fulfilment !== "bezorgen") out.push(["aandacht", "~ Vóór 10:00 aangevraagd"]);
   if (b.pakket === "feest") out.push(["aandacht", "~ Feest: band nog regelen"]);
+  // A fixed early time, too big, too far or in the inner city: on Routes this one stands apart and gets a courier of its own.
+  if (b.fulfilment === "bezorgen") for (const r of specialReasons(businessToOrder(b), b)) out.push(["aandacht", `~ Special: ${r.label.toLowerCase()} (${r.detail})`]);
   if (b.remark) out.push(["zacht", "Opmerking"]);
   return out;
 }
 
-export function BusinessAdminPage({ state, session, run }: { state: DashboardState; session: Session; run: (change: () => Promise<unknown>) => Promise<void> }) {
+type Run = (change: () => Promise<unknown>, patch?: Patch) => Promise<void>;
+
+export function BusinessAdminPage({ state, session, run }: { state: DashboardState; session: Session; run: Run }) {
   const [filter, setFilter] = useState<Filter>("nieuw");
   const [openId, setOpenId] = useState<string | null>(null);
   const all = [...state.business].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -99,7 +106,7 @@ export function BusinessAdminPage({ state, session, run }: { state: DashboardSta
             <ul className="divide-y divide-lijn">
               {visible.map((b) => (
                 <li key={b.id}>
-                  <button type="button" onClick={() => setOpenId(b.id)} className="grid w-full gap-2 px-4 py-3.5 text-left transition hover:bg-vul sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:px-5">
+                  <button type="button" onClick={() => setOpenId(b.id)} className="grid w-full gap-2 px-4 py-3.5 text-left transition hover:bg-vul sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)] sm:items-center sm:gap-4 sm:px-5">
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
                         <b className="truncate text-krent">{b.company}</b>
@@ -122,14 +129,17 @@ export function BusinessAdminPage({ state, session, run }: { state: DashboardSta
                         )}
                       </span>
                     </span>
-                    <span className="flex flex-wrap items-center gap-1.5 sm:justify-end">
-                      {flags(b).map(([tone, text]) => (
-                        <Badge key={text} tone={tone}>
-                          {text}
-                        </Badge>
-                      ))}
-                      {filter === "alles" ? <Badge tone={statusBadge[b.status][0]}>{statusBadge[b.status][1]}</Badge> : null}
-                      <span className="ml-1 font-serif text-lg font-bold tabular-nums text-krent">{formatEuro(b.fulfilment === "donatie" ? b.totals.invoice : b.totals.total)}</span>
+                    {/* Fixed column widths, so day, labels and amount line up from row to row; the labels wrap, the amount stays right. */}
+                    <span className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                        {flags(b).map(([tone, text]) => (
+                          <Badge key={text} tone={tone}>
+                            {text}
+                          </Badge>
+                        ))}
+                        {filter === "alles" ? <Badge tone={statusBadge[b.status][0]}>{statusBadge[b.status][1]}</Badge> : null}
+                      </span>
+                      <span className="w-[6.5rem] shrink-0 text-right font-serif text-lg font-bold tabular-nums text-krent">{formatEuro(b.fulfilment === "donatie" ? b.totals.invoice : b.totals.total)}</span>
                     </span>
                   </button>
                 </li>
@@ -168,7 +178,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOrder; session: Session; run: (change: () => Promise<unknown>) => Promise<void>; onClose: () => void }) {
+function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOrder; session: Session; run: Run; onClose: () => void }) {
   const [asking, setAsking] = useState<"bevestigen" | "afwijzen" | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -183,11 +193,16 @@ function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOr
     setBusy(true);
     setError("");
     try {
-      await run(() => backend.setBusinessStatus(session, b.id, status, why));
+      // The screen shows the new status right away (also in Bestellingen, Inpakken and Routes); the Sheet follows.
+      const saved = run(() => backend.setBusinessStatus(session, b.id, status, why), patches.businessStatus(b.id, status, why, session.name));
       setAsking(null);
+      await saved;
       if (status === "bevestigd") toast(`Bevestigd. ${b.company} staat nu in Bestellingen.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // The status on screen falls back by itself; say so, also when the drawer was closed in the meantime.
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      toast(`Niet opgeslagen: ${b.company} is weer ${b.status}. ${message}`);
     } finally {
       setBusy(false);
     }

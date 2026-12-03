@@ -21,7 +21,7 @@ export interface FoundAddress {
   city: string;
 }
 
-export function AddressSearch({ id, value, onChange, onPick, invalid, describedBy, listLabel }: {
+export function AddressSearch({ id, value, onChange, onPick, invalid, describedBy, listLabel, placeholder = "Keizersgracht 210", label, inputClassName }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
@@ -30,6 +30,11 @@ export function AddressSearch({ id, value, onChange, onPick, invalid, describedB
   describedBy?: string;
   /** Naam van de lijst voor schermlezers ("Adressen"). */
   listLabel: string;
+  placeholder?: string;
+  /** Naam van het veld voor schermlezers, waar geen zichtbaar label bij staat (de formulieren van beheer). */
+  label?: string;
+  /** Extra klassen voor het invoerveld, bijvoorbeeld de markering van een gewijzigd veld. */
+  inputClassName?: string;
 }) {
   function pick(s: Suggestion) {
     fetch(`${PDOK}/lookup?id=${encodeURIComponent(s.id)}&fl=straatnaam,huis_nlt,postcode,woonplaatsnaam`)
@@ -52,7 +57,9 @@ export function AddressSearch({ id, value, onChange, onPick, invalid, describedB
       describedBy={describedBy}
       listLabel={listLabel}
       autoComplete="street-address"
-      placeholder="Keizersgracht 210"
+      placeholder={placeholder}
+      label={label}
+      inputClassName={inputClassName}
     />
   );
 }
@@ -87,7 +94,7 @@ export function CitySearch({ id, value, onChange, invalid, describedBy }: {
 }
 
 /** The search field with its list; AddressSearch and CitySearch only differ in what they look up and do with a pick. */
-function PdokSearch({ id, kind, value, onChange, onPick, invalid, describedBy, listLabel, autoComplete, placeholder, minLength = 3 }: {
+function PdokSearch({ id, kind, value, onChange, onPick, invalid, describedBy, listLabel, autoComplete, placeholder, minLength = 3, label, inputClassName = "" }: {
   id: string;
   kind: "adres" | "woonplaats";
   value: string;
@@ -99,6 +106,8 @@ function PdokSearch({ id, kind, value, onChange, onPick, invalid, describedBy, l
   autoComplete: string;
   placeholder: string;
   minLength?: number;
+  label?: string;
+  inputClassName?: string;
 }) {
   const listId = useId();
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -148,8 +157,9 @@ function PdokSearch({ id, kind, value, onChange, onPick, invalid, describedBy, l
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
+        aria-label={label}
         autoComplete={autoComplete}
-        className={`${inputClass} min-h-[44px] w-full`}
+        className={`${inputClass} min-h-[44px] w-full ${inputClassName}`}
         value={value}
         placeholder={placeholder}
         onChange={(e) => {

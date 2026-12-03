@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AddressSearch } from "../business/AddressSearch";
 import { backend, type NewOrderInput, type Session } from "../../data/backend";
 import type { DashboardState } from "../../types/dashboard";
 import type { Order } from "../../types/order";
@@ -102,7 +103,16 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
             />
             {form.fulfilment === "bezorgen" ? (
               <div className="grid gap-2">
-                <input className={inputClass} value={form.address} onChange={(e) => set("address")(e.target.value)} placeholder="Straat en huisnummer" aria-label="Adres" />
+                {/* Zoekt mee in de adressen van het Kadaster: kies er een en postcode en plaats staan er ook. Doortypen kan altijd. */}
+                <AddressSearch
+                  id="nieuwe-bestelling-adres"
+                  value={form.address}
+                  onChange={set("address")}
+                  onPick={(a) => setForm((f) => ({ ...f, address: a.street, postalCode: a.postalCode, city: a.city }))}
+                  listLabel="Adressen"
+                  label="Adres"
+                  placeholder="Straat en huisnummer"
+                />
                 <div className="grid grid-cols-[8rem_1fr] gap-2">
                   <input className={inputClass} value={form.postalCode} onChange={(e) => set("postalCode")(e.target.value)} placeholder="Postcode" aria-label="Postcode" />
                   <input className={inputClass} value={form.city} onChange={(e) => set("city")(e.target.value)} placeholder="Plaats" aria-label="Plaats" />

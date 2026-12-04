@@ -182,7 +182,8 @@ Inpakkers en bezorgers zien welke velden zijn gewijzigd, maar niet de oude en ni
 
 - **Versturen per e-mail** (`sendConfirmation`) verstuurt de mail met `MailApp`. Pas als dat lukt, wordt in `Dashboard_Orders` vastgelegd: `bevestiging_status` = `verzonden`, `bevestiging_verzonden_op` (tijdstip), `bevestiging_verzonden_naar` (adres).
 - Lukt het niet (ongeldig adres, dagquotum op, storing), dan wordt `bevestiging_status` = `mislukt`, met de fout in `bevestiging_fout` en het tijdstip in `bevestiging_poging_op`. De order blijft dan uit **Bevestigd** en de fout staat bij de order. Een mislukte nieuwe poging maakt een eerder verstuurde mail niet ongedaan.
-- Alleen orders met `verzonden` staan op het tabblad **Bevestigd**. Dat staat los van *Beoordeeld* (de opmerking) en van een opgeslagen concept.
+- **Bevestigd zonder mail** (`markConfirmed`): beheer heeft het al met de klant afgesproken (telefonisch, per eigen mail, via WhatsApp of persoonlijk). Dan wordt `bevestiging_status` = `handmatig`, met het tijdstip in `bevestiging_verzonden_op` en de manier in `bevestiging_verzonden_naar`. Terugzetten kan; een echt verstuurde mail blijft `verzonden`.
+- Orders met `verzonden` of `handmatig` staan op het tabblad **Bevestigd**. Dat staat los van *Beoordeeld* (de opmerking) en van een opgeslagen concept.
 - Bestaande regels met `verzonden` (van vóór deze versie) tellen gewoon mee, met hun tijdstip. De nieuwe kolommen komen er vanzelf bij.
 - Pogingen staan ook in het wijzigingslog (veld *Bevestigingsmail*).
 - Het e-mailadres pas je aan via **Bewerken → E-mail** (kolom `Info`).
@@ -219,6 +220,8 @@ Op de pagina Inpakken staat het tabblad **Opmerkingen**: per bestelling de wijzi
 ## Particulier en pop-upvoorraad
 
 - **+ Bestelling** en **+ Pop-upvoorraad** op de pagina Bestellingen zetten een nieuwe regel onderaan `Totaal_lijst bestellingen` (`createOrder`). Pop-upvoorraad krijgt een nummer `POP-001`, `POP-002`, …; andere bestellingen `OB-001`, …. Pop-ups zijn altijd *Afhalen* en komen dus niet in de routes.
+- **+ Bestelling** met soort *Zakelijk* vraagt alles wat het zakelijke bestelformulier vraagt (pakket, waarvoor, bezorgmoment met vóór 10:00, zone, factuur-e-mail, factuuradres, referentie, Partypot, wall of fame, certificaat, LinkedIn-badge, herkomst). `createBusinessOrder` zet hem in `Zakelijke aanvragen` als *bevestigd* (met wie en wanneer), met dezelfde prijzen als het formulier en zonder mails. De besteltermijn, de sluitingsdatum, het minimum en de tientallen gelden hier niet; een compleet adres, een dag en de naam wel.
+- Bij een nieuwe bestelling kiest beheer of de klant straks een bevestigingsmail krijgt, of dat het al is afgesproken: dan staat hij meteen op **Bevestigd** (zonder mail).
 - De soort van een bestaande bestelling pas je aan via **Bewerken → Soort** (of direct in de kolom `Type`).
 - Per pop-up legt beheer vast hoeveel er verkocht is (`setPopupSales`). Dat staat in het tabblad **`Pop-up verkoop`** (`order_id`, `met_verkocht`, `zonder_verkocht`, `bedrag`, `bijgewerkt_door`, `bijgewerkt_op`) en in het wijzigingslog. Is `bedrag` leeg, dan rekent de tussenstand met `prijs_per_oliebol`.
 - Tussenstand en omzet tellen van een pop-up alleen het verkochte deel; bakken en inpakken tellen de hele voorraad.

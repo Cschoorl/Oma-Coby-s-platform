@@ -342,6 +342,7 @@ const PERMISSIONS = {
   logBakeShare: ['beheer'],
   saveConfirmation: ['beheer'],
   sendConfirmation: ['beheer'],
+  markConfirmed: ['beheer'],
   computeRoute: ['beheer'],
   assignCourier: ['beheer'],
   setDeliveryContact: ['beheer'],
@@ -362,6 +363,7 @@ const PERMISSIONS = {
   partypot: ['public'],
   submitBusinessOrder: ['public'],
   setBusinessStatus: ['beheer'],
+  createBusinessOrder: ['beheer'],
   saveShift: ['beheer'],
   // Mails everyone who is planned and has not heard yet (Beheer › Rooster).
   notifyPlanned: ['beheer'],
@@ -684,6 +686,27 @@ const HANDLERS = {
     });
     if (failure) throw new Error('Versturen is mislukt: ' + failure);
     return saved;
+  },
+  // Bevestigd without a mail from the platform: beheer agreed it by phone or in their own mail ("handmatig").
+  // Taking it back is possible; a mail that really went out stays "verzonden".
+  markConfirmed: function (body) {
+    const by = requireName_(body.name);
+    const how = String(body.how || '').trim().slice(0, 100);
+    const confirmed = body.confirmed !== false && body.confirmed !== 'false';
+    return withLock_(function () {
+      const row = findOrCreate_('meta', body.orderId);
+      if (row.values.bevestiging_status === 'verzonden') throw new Error('De bevestiging is al per mail verstuurd.');
+      const at = now_();
+      row.set(confirmed ? {
+        bevestiging_status: 'handmatig', bevestiging_verzonden_op: at, bevestiging_verzonden_naar: how, bevestiging_fout: '',
+        bijgewerkt_door: by, bijgewerkt_op: at
+      } : {
+        bevestiging_status: row.values.bevestiging_tekst ? 'concept' : 'geen', bevestiging_verzonden_op: '', bevestiging_verzonden_naar: '',
+        bijgewerkt_door: by, bijgewerkt_op: at
+      });
+      logChanges_([{ soort: 'bevestiging', order_id: body.orderId, veld: 'confirmation', oud: '', nieuw: confirmed ? 'Bevestigd zonder mail' + (how ? ' (' + how + ')' : '') : 'Terug naar nog bevestigen', door: by, rol: 'beheer' }]);
+      return bump_();
+    });
   },
   assignCourier: function (body) {
     return withLock_(function () {
@@ -1890,31 +1913,9 @@ Object.assign(HANDLERS, {
       totals = businessTotals_(input, info);
     }
 
-    const only = input.fulfilment === 'donatie';
-    const yes = function (v) { return v ? 'Ja' : 'Nee'; };
     const saved = withLock_(function () {
       const id = nextBusinessId_();
-      writeBusinessRow_({
-        ordernummer: id, ingediend_op: now_(), status: 'nieuw', onderneming: input.company, contactpersoon: input.contact,
-        telefoon: input.phone, email: input.email, factuur_email: input.invoiceEmail, factuuradres: input.invoiceAddress,
-        referentie: input.reference, met_krenten: input.withRaisins, zonder_krenten: input.withoutRaisins,
-        // Flyers vragen we niet meer: er gaat altijd een kaartje met het verhaal mee.
-        // De Partypot is in euro's (donatie_bedrag); donatie_oliebollen staat alleen nog in oude rijen.
-        donatie_oliebollen: '', flyers: '',
-        afhalen_bezorgen: only ? BUSINESS_DONATION_ONLY : 'Bezorgen', leverdatum: input.date,
-        bezorgmoment: only ? '' : BUSINESS_MOMENTS[input.moment], bezorgomgeving: only ? '' : BUSINESS_AREAS[input.area],
-        adres: input.street, postcode: input.postalCode, plaats: input.city, afhalen_afgestemd: '',
-        opmerking: input.remark, oliebollen: totals.oliebollen, bedrag_excl_btw: totals.subtotal, btw: totals.vat,
-        bedrag_incl_btw: totals.total, donatie_bedrag: totals.donation, factuurbedrag: totals.invoice, ouderen: totals.ouderen,
-        pakket: only ? '' : businessPackage_(input, info).name,
-        gasten: input.guests || '', feest_bedrag: totals.party || '',
-        wall_of_fame: yes(input.wallOfFame), certificaat: yes(input.certificate), naam_certificaat: input.certificateName,
-        linkedin_badge: yes(input.linkedin), herkomst: BUSINESS_SOURCES[input.source] || '', ambassadeur: input.ambassador, via_link: input.via,
-        aanleiding: BUSINESS_OCCASIONS[input.occasion] || '',
-        herinneren_volgend_jaar: yes(input.remindNextYear), vaste_partner: yes(input.multiYear),
-        bezorgen_nacalculatie: totals.deliveryLater ? 'Ja, per km (' + kmFrom + ')' : '',
-        bezorg_km: totals.deliveryKm || '', kilometerprijs_schatting: totals.deliveryEstimate || ''
-      });
+      writeBusinessRow_(businessRow_(id, input, totals, info, kmFrom, { status: 'nieuw' }));
       bump_();
       return id;
     });
@@ -1953,8 +1954,58 @@ Object.assign(HANDLERS, {
     // After the lock: n8n may take a while, and a failing webhook never blocks a confirmation.
     askWallLogos_(done.toSearch);
     return { version: done.version };
+  },
+  // Beheer enters a business order themselves (agreed by phone or mail): the same fields and prices as the form,
+  // straight to bevestigd so it is in Bestellingen. No mails, and no lead time, closing date, minimum or tens.
+  createBusinessOrder: function (body, role) {
+    const by = requireName_(body.name);
+    const info = businessInfo_();
+    const input = businessInput_(body, info);
+    const problem = validateBusinessBeheer_(input);
+    if (problem) throw new Error(problem);
+    let totals = businessTotals_(input, info);
+    let kmFrom = '';
+    if (totals.deliveryLater) {
+      const driven = businessDrivingKm_(input.street, input.postalCode, input.city);
+      kmFrom = driven ? 'rijafstand' : input.distanceKm ? 'schatting' : 'afstand onbekend';
+      if (driven) input.distanceKm = driven;
+      totals = businessTotals_(input, info);
+    }
+    const done = withLock_(function () {
+      const id = nextBusinessId_();
+      writeBusinessRow_(businessRow_(id, input, totals, info, kmFrom, { status: 'bevestigd', by: by }));
+      logChanges_([{ soort: 'bestelling', order_id: id, veld: 'created', oud: '', nieuw: 'Zakelijk: ' + input.company + ' (' + totals.oliebollen + ')', door: by, rol: role }]);
+      let toSearch = [];
+      try {
+        toSearch = syncWall_().toSearch;
+      } catch (err) {
+        console.error('Wall of fame niet bijgewerkt: ' + err);
+      }
+      bump_();
+      return { id: id, toSearch: toSearch };
+    });
+    if (totals.donation) CacheService.getScriptCache().remove('partypot');
+    askWallLogos_(done.toSearch);
+    return { id: done.id };
   }
 });
+
+/** Same rules as validateBusinessBeheer in business.ts: what beheer must fill in when entering an order themselves. */
+function validateBusinessBeheer_(i) {
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const total = i.withRaisins + i.withoutRaisins;
+  if (!i.company) return 'Vul de naam van de onderneming in.';
+  if (total === 0 && i.donation === 0) return 'Vul in hoeveel oliebollen, of een bijdrage aan de Partypot.';
+  if (!(i.donation >= 0 && i.donation <= 100000)) return 'Vul voor de Partypot een bedrag in hele euro\'s in.';
+  if (total > 0) {
+    if (i.pakket === 'feest' && !(i.guests > 0)) return 'Vul in hoeveel gasten je verwacht.';
+    if (!i.street || !i.city || !/^\d{4}\s?[A-Z]{2}$/.test(i.postalCode)) return 'Vul het bezorgadres helemaal in, met een postcode zoals 1431 AB.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return 'Kies een dag.';
+  }
+  if (i.email && !email.test(i.email)) return 'Vul een geldig e-mailadres in.';
+  if (i.invoiceEmail && !email.test(i.invoiceEmail)) return 'Vul een geldig e-mailadres voor de factuur in.';
+  return '';
+}
 
 /**
  * De stand van de Partypot: bijdragen uit het zakelijke formulier (niet afgewezen) plus de Doneer-producten uit Shopify.
@@ -2327,6 +2378,34 @@ function businessPerks_(pkg, info) {
 }
 
 /** "Z26-0001", "Z26-0002", … per seizoen. Call inside withLock_. */
+/** One row of Zakelijke aanvragen: from the form (status nieuw) or entered by beheer (bevestigd, with who did it). */
+function businessRow_(id, input, totals, info, kmFrom, extra) {
+  const only = input.fulfilment === 'donatie';
+  const yes = function (v) { return v ? 'Ja' : 'Nee'; };
+  return {
+    ordernummer: id, ingediend_op: now_(), status: extra.status, behandeld_door: extra.by || '', behandeld_op: extra.by ? now_() : '',
+    onderneming: input.company, contactpersoon: input.contact,
+    telefoon: input.phone, email: input.email, factuur_email: input.invoiceEmail, factuuradres: input.invoiceAddress,
+    referentie: input.reference, met_krenten: input.withRaisins, zonder_krenten: input.withoutRaisins,
+    // Flyers vragen we niet meer: er gaat altijd een kaartje met het verhaal mee.
+    // De Partypot is in euro's (donatie_bedrag); donatie_oliebollen staat alleen nog in oude rijen.
+    donatie_oliebollen: '', flyers: '',
+    afhalen_bezorgen: only ? BUSINESS_DONATION_ONLY : 'Bezorgen', leverdatum: input.date,
+    bezorgmoment: only ? '' : BUSINESS_MOMENTS[input.moment], bezorgomgeving: only ? '' : BUSINESS_AREAS[input.area],
+    adres: input.street, postcode: input.postalCode, plaats: input.city, afhalen_afgestemd: '',
+    opmerking: input.remark, oliebollen: totals.oliebollen, bedrag_excl_btw: totals.subtotal, btw: totals.vat,
+    bedrag_incl_btw: totals.total, donatie_bedrag: totals.donation, factuurbedrag: totals.invoice, ouderen: totals.ouderen,
+    pakket: only ? '' : businessPackage_(input, info).name,
+    gasten: input.guests || '', feest_bedrag: totals.party || '',
+    wall_of_fame: yes(input.wallOfFame), certificaat: yes(input.certificate), naam_certificaat: input.certificateName,
+    linkedin_badge: yes(input.linkedin), herkomst: BUSINESS_SOURCES[input.source] || '', ambassadeur: input.ambassador, via_link: input.via,
+    aanleiding: BUSINESS_OCCASIONS[input.occasion] || '',
+    herinneren_volgend_jaar: yes(input.remindNextYear), vaste_partner: yes(input.multiYear),
+    bezorgen_nacalculatie: totals.deliveryLater ? 'Ja, per km (' + kmFrom + ')' : '',
+    bezorg_km: totals.deliveryKm || '', kilometerprijs_schatting: totals.deliveryEstimate || ''
+  };
+}
+
 function nextBusinessId_() {
   const prefix = 'Z' + String(CONFIG.SEASON_YEAR).slice(2) + '-';
   let max = 0;

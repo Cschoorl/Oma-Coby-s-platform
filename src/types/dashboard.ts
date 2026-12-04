@@ -5,8 +5,16 @@ import type { Order } from "./order";
 export type Role = "beheer" | "inpakker" | "bezorger";
 
 export type NoteStatus = "nieuw" | "beoordeeld";
-/** "verzonden" only once the mail was really sent; "mislukt" after a failed attempt. */
-export type ConfirmationStatus = "geen" | "concept" | "verzonden" | "mislukt";
+/**
+ * "verzonden" only once the mail was really sent; "mislukt" after a failed attempt. "handmatig": beheer confirmed it
+ * without a mail from the platform (by phone, or in their own mail); confirmationSentTo then says how.
+ */
+export type ConfirmationStatus = "geen" | "concept" | "verzonden" | "mislukt" | "handmatig";
+
+/** Bevestigd: the mail went out, or beheer confirmed it themselves. */
+export function isConfirmed(meta: Pick<OrderMeta, "confirmationStatus">): boolean {
+  return meta.confirmationStatus === "verzonden" || meta.confirmationStatus === "handmatig";
+}
 
 /** Dashboard-only data per order, stored in its own tab so the order sheet stays untouched. */
 export interface OrderMeta {

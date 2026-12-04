@@ -381,6 +381,58 @@ export function validateBusiness(input: BusinessOrderInput, info: BusinessInfo, 
   return e;
 }
 
+/**
+ * Beheer voert zelf een zakelijke bestelling in (afgesproken per telefoon of mail). Dan gelden de regels van het
+ * formulier niet die de klant beschermen of de planning: geen tientallen, minimum, maximum, besteltermijn of sluiting.
+ * Wel: iets om te bezorgen of te doneren, een compleet adres, een dag en de naam. Contactgegevens mogen leeg, maar
+ * een ingevuld e-mailadres moet kloppen. Zelfde regels als validateBusinessBeheer_ in Code.gs; geeft de eerste fout.
+ */
+export function validateBusinessBeheer(input: BusinessOrderInput): string {
+  const total = input.withRaisins + input.withoutRaisins;
+  if (!input.company.trim()) return "Vul de naam van de onderneming in.";
+  if (total === 0 && input.donation === 0) return "Vul in hoeveel oliebollen, of een bijdrage aan de Partypot.";
+  if (!validDonation(input.donation)) return validationNl.donation;
+  if (total > 0) {
+    if (input.pakket === "feest" && !(input.guests > 0)) return validationNl.guests;
+    if (!input.street.trim() || !input.city.trim() || !POSTCODE.test(input.postalCode.trim())) return "Vul het bezorgadres helemaal in, met een postcode zoals 1431 AB.";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return validationNl.date;
+  }
+  if (input.email.trim() && !EMAIL.test(input.email.trim())) return validationNl.email;
+  if (input.invoiceEmail.trim() && !EMAIL.test(input.invoiceEmail.trim())) return validationNl.invoiceEmail;
+  return "";
+}
+
+/**
+ * Wat er van een ingevoerde bestelling bewaard wordt, zoals businessInput_ in Code.gs: altijd bezorgen (of alleen een
+ * donatie), de zone uit de plaats, het pakket uit het aantal, en alleen de extra's die bij dat pakket horen.
+ */
+export function cleanBusinessInput(input: BusinessOrderInput, info: BusinessInfo): BusinessOrderInput {
+  const only = donationOnly(input);
+  const party = !only && input.pakket === "feest";
+  const base: BusinessOrderInput = {
+    ...input,
+    company: input.company.trim(),
+    ...(only ? { street: "", postalCode: "", city: "", date: "", fulfilment: "donatie" as const, moment: "regulier" as const } : { postalCode: formatPostcode(input.postalCode), fulfilment: "bezorgen" as const }),
+    pakket: party ? "feest" : "",
+    guests: party ? input.guests : 0,
+    occasion: only ? "" : party ? "event" : input.occasion,
+    flyers: false,
+    pickupAgreed: false,
+    ambassador: input.source === "ambassadeur" ? input.ambassador.trim() : ""
+  };
+  base.area = only ? "" : areaFor(base.city, info.zones);
+  const pkg = only ? undefined : chosenPackage(base, info);
+  const rank = packageRank(pkg);
+  base.pakket = pkg?.key ?? (only ? "" : "zelf");
+  base.wallOfFame = rank >= 1 && input.wallOfFame;
+  base.certificate = rank >= 1 && input.certificate;
+  base.certificateName = base.certificate ? input.certificateName.trim() || base.company : "";
+  base.linkedin = rank >= 2 && input.linkedin;
+  base.remindNextYear = !only && input.remindNextYear;
+  base.multiYear = !only && input.multiYear;
+  return base;
+}
+
 /** "Maandag 14 december" */
 export function longDay(date: string): string {
   const d = new Date(`${date}T12:00:00`);

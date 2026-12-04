@@ -29,7 +29,7 @@ import type { Order } from "../types/order";
 import type { BusinessInfo, BusinessOrder, BusinessOrderInput, BusinessStatus, Partypot } from "../types/business";
 import type { PublicWall, WallEntry, WallEntryPatch } from "../types/wallOfFame";
 import { BAR_EVENTS, BUSINESS_DEFAULTS, PARTYPOT_GOAL, isoDayLabel } from "../config";
-import { areaFor, businessToOrder, businessTotals, chosenPackage, donationOnly, emptyBusinessInput, momentLabel, validateBusiness } from "../features/business/business";
+import { areaFor, businessToOrder, businessTotals, chosenPackage, cleanBusinessInput, donationOnly, emptyBusinessInput, momentLabel, validateBusiness, validateBusinessBeheer } from "../features/business/business";
 import { mapSheetRowsToOrders } from "./googleSheetAdapter";
 import { repairCounts, repairVolunteer } from "../lib/volunteerDays";
 import { loadOrders } from "./ordersSource";
@@ -226,6 +226,8 @@ export interface Backend {
   updateNote(session: Session, orderId: string, note: string, reviewed: boolean): Promise<void>;
   saveConfirmation(session: Session, orderId: string, text: string): Promise<void>;
   sendConfirmation(session: Session, orderId: string, subject: string, text: string): Promise<void>;
+  /** Bevestigd without a mail from the platform (`how`: "telefonisch", …), or back to Nog bevestigen. A sent mail stays sent. */
+  markConfirmed(session: Session, orderId: string, how: string, confirmed: boolean): Promise<void>;
   assignCourier(session: Session, orderId: string, courier: string): Promise<void>;
   /** Contact on the delivery address for one delivery; reset goes back to the customer's contact. */
   setDeliveryContact(session: Session, orderId: string, input: DeliveryContactInput): Promise<SavedVersion | void>;
@@ -264,6 +266,11 @@ export interface Backend {
   /** Public: the Partypot so far, form and Shopify contributions together, and its goal (euros). */
   getPartypot(): Promise<Partypot>;
   setBusinessStatus(session: Session, id: string, status: BusinessStatus, reason: string): Promise<SavedVersion | void>;
+  /**
+   * Beheer enters a business order themselves (phone, mail): the same fields and prices as the form, saved in
+   * Zakelijke aanvragen as bevestigd, so it is in Bestellingen right away. No mails; no lead time or closing date.
+   */
+  createBusinessOrder(session: Session, input: BusinessOrderInput): Promise<{ id: string }>;
   /** Public: the wall of fame of this season, without amounts or contact details. */
   getWallOfFame(): Promise<PublicWall>;
   /** Beheer: name on the wall, visible or not, approve or replace the logo. */
@@ -484,6 +491,9 @@ function createAppsScriptBackend(url: string): Backend {
     async sendConfirmation(session, orderId, subject, text) {
       await call("sendConfirmation", withSession(session, { orderId, subject, text }));
     },
+    async markConfirmed(session, orderId, how, confirmed) {
+      await call("markConfirmed", withSession(session, { orderId, how, confirmed }));
+    },
     async assignCourier(session, orderId, courier) {
       await call("assignCourier", withSession(session, { orderId, courier }));
     },
@@ -567,6 +577,9 @@ function createAppsScriptBackend(url: string): Backend {
     async setBusinessStatus(session, id, status, reason) {
       // The script answers with the new version, so the screen knows when the Sheet has caught up.
       return call<SavedVersion>("setBusinessStatus", withSession(session, { id, status, reason }));
+    },
+    async createBusinessOrder(session, input) {
+      return call<{ id: string }>("createBusinessOrder", withSession(session, { ...input }));
     },
     async getWallOfFame() {
       // An older script without the wall: the empty wall with the invitation, never an error on the website.
@@ -1136,6 +1149,19 @@ function createDemoBackend(notice?: string): Backend {
       });
       if (failure) throw new Error(`Versturen is mislukt: ${failure}`);
     },
+    async markConfirmed(session, orderId, how, confirmed) {
+      await delay(200);
+      mutate((store) => {
+        const m = metaFor(store, orderId);
+        if (m.confirmationStatus === "verzonden") throw new Error("De bevestiging is al per mail verstuurd.");
+        const at = nowStamp();
+        if (confirmed) Object.assign(m, { confirmationStatus: "handmatig", confirmationSentAt: at, confirmationSentTo: how.trim().slice(0, 100), confirmationError: "" });
+        else Object.assign(m, { confirmationStatus: m.confirmationText ? "concept" : "geen", confirmationSentAt: "", confirmationSentTo: "" });
+        m.updatedBy = session.name;
+        m.updatedAt = at;
+        store.changes = [{ at, kind: "bevestiging", orderId, field: "confirmation", from: "", to: confirmed ? `Bevestigd zonder mail${how.trim() ? ` (${how.trim()})` : ""}` : "Terug naar nog bevestigen", by: session.name, note: "" }, ...store.changes];
+      });
+    },
     async createOrder(session, input) {
       await delay(300);
       const type = input.type;
@@ -1484,6 +1510,21 @@ function createDemoBackend(notice?: string): Backend {
           guests: !only && rest.pakket === "feest" ? rest.guests : 0
         };
         store.business.push({ ...clean, id, createdAt: nowStamp(), status: "nieuw", reason: "", handledBy: "", handledAt: "", totals: businessTotals(clean, BUSINESS_DEFAULTS) });
+      });
+      return { id };
+    },
+    async createBusinessOrder(session, input) {
+      await delay(400);
+      const problem = validateBusinessBeheer(input);
+      if (problem) throw new Error(problem);
+      let id = "";
+      mutate((store) => {
+        id = `Z${String(new Date().getFullYear()).slice(2)}-${String(store.business.length + 1).padStart(4, "0")}`;
+        const clean = cleanBusinessInput(input, BUSINESS_DEFAULTS);
+        const at = nowStamp();
+        store.business.push({ ...clean, id, createdAt: at, status: "bevestigd", reason: "", handledBy: session.name, handledAt: at, totals: businessTotals(clean, BUSINESS_DEFAULTS) });
+        store.changes = [{ at, kind: "bestelling", orderId: id, field: "created", from: "", to: `Zakelijk: ${clean.company} (${clean.withRaisins + clean.withoutRaisins})`, by: session.name, note: "" }, ...store.changes];
+        demoSyncWall(store);
       });
       return { id };
     },

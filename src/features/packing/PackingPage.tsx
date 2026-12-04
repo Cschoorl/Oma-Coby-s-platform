@@ -17,6 +17,7 @@ import {
   ProgressBar,
   Segmented,
   Sticker,
+  chipButton,
   fieldLabel,
   formatNumber,
   ghostButton,
@@ -24,6 +25,7 @@ import {
   pickInitialDate,
   primaryButton,
   rollOliebol,
+  secondaryButton,
   textAction,
   toast
 } from "../../components/ui";
@@ -387,6 +389,7 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
   const allChecked = view.met && view.zonder && view.totaal;
   const isBusy = busy?.startsWith(order.id) ?? false;
   const flyers = /^ja/i.test(order.flyers ?? "");
+  const labelCount = minBoxes(order.withRaisins) + minBoxes(order.withoutRaisins);
 
   const parts: Array<{ part: PackingPart; label: string; count: number }> = [
     { part: "met", label: "Met", count: order.withRaisins },
@@ -425,7 +428,8 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
           <p className="mt-0.5 text-xs text-muted">{meta.join(" · ")}</p>
           {order.category !== "popup" ? <DeliveryContactLine className="mt-1" contact={deliveryContact(order, state.meta[order.id])} /> : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        {/* Room for the "Ingepakt!" sticker, so it does not cover the badges. */}
+        <div className={`flex shrink-0 flex-wrap items-center justify-end gap-1.5 ${done ? "pr-36" : ""}`}>
           {order.customerType === "zakelijk" ? <Badge tone="zacht">Zakelijk</Badge> : null}
           {order.customerType === "barter" ? <Badge tone="zacht">Barter</Badge> : null}
           {order.customerType === "popup" ? <Badge tone="aandacht">Pop-upvoorraad</Badge> : null}
@@ -498,18 +502,18 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                 Ingepakt door <NameTag name={packing.packedBy} mine={packing.packedBy === session.name} /> {packing.packedAt.slice(11, 16) || packing.packedAt}
               </p>
-              <span className="flex flex-wrap items-center gap-3">
-                {!labelsOpen ? (
-                  <button type="button" className={textAction} onClick={() => onLabels(true)}>
-                    Labels printen
-                  </button>
-                ) : null}
-                <button type="button" className={textAction} disabled={isBusy} onClick={() => setAskReopen(true)}>
-                  Heropenen om aan te passen
-                </button>
-              </span>
+              <button type="button" className={chipButton} disabled={isBusy} onClick={() => setAskReopen(true)}>
+                Heropenen
+              </button>
             </div>
-            {labelsOpen ? <LabelPanel state={state} order={order} onClose={() => onLabels(false)} /> : null}
+            {labelsOpen ? (
+              <LabelPanel state={state} order={order} onClose={() => onLabels(false)} />
+            ) : (
+              <button type="button" className={`${secondaryButton} w-full sm:w-auto sm:justify-self-start`} onClick={() => onLabels(true)}>
+                <Icon name="print" />
+                Labels printen · {labelCount}
+              </button>
+            )}
           </div>
         )
       ) : (

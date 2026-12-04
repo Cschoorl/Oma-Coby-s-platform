@@ -83,9 +83,9 @@ afzender, het aantal dagen vooraf en de tekst van het bericht stel je in het tab
 ## Bezetting uit de bestellingen
 
 Het rooster rekent per dag uit hoeveel bezorgers en inpakkers de bestellingen van dat moment vragen
-(`src/features/rooster/demand.ts`). Bezorgers met dezelfde regels als de routeplanner: een rit haalt vijf stops in
-Amsterdam en omgeving (zone 1) en drie met een adres daarbuiten, en elke special (ook een levering vóór 10:00) krijgt
-een eigen bezorger. Inpakkers: twee op een dag met bestellingen, drie op 21 tot en met 24 december
+(`src/features/rooster/demand.ts`). Bezorgers met dezelfde regels als de routeplanner: een rit haalt hooguit drie stops,
+ook in Amsterdam, en hooguit 750 oliebollen (afgestemd met Raquel op 4 december), en elke special (ook een levering
+vóór 10:00) krijgt een eigen bezorger. Inpakkers: twee op een dag met bestellingen, drie op 21 tot en met 24 december
 (`PLANNING.packers`; opgegeven door Raquel op 2 december). De dagen waarop Mark topdrukte verwacht (17, 18, 23, 24, 30
 en 31 december) hebben bij de dag het label *Topdrukte verwacht*. Bestellingen komen er
 alleen bij, dus deze getallen gaan alleen omhoog.

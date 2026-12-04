@@ -184,16 +184,19 @@ export const PLANNING = {
   minutesPerStop: 15,
   /** Working window per dagdeel when the Agenda tab gives no time ("09:00–12:00"). */
   partWindows: { ochtend: ["09:00", "12:00"], middag: ["12:00", "15:00"], avond: ["17:00", "20:00"], "": ["09:00", "15:00"] } as Record<string, [string, string]>,
-  /** Oliebollen per trip, in one car. */
-  capacity: 1500,
+  /**
+   * Oliebollen per trip, in one car (Raquel, 4 december): 750 past in een gemiddeld grote auto, 15 dozen.
+   * Een bestelling van meer dan dit is een special "Groot": die past niet naast andere in één auto.
+   */
+  capacity: 750,
   /** Average speed in km/h over the road; the road is about 1.3× the straight line. */
   speed: { autoStad: 30, autoSnelweg: 70 },
   roadFactor: 1.3,
   /**
-   * Stops per trip (planningscall 1 december, Raquel): in Amsterdam en omgeving (zone 1) haal je er in een
-   * dagdeel vier à vijf, met een adres daarbuiten twee à drie.
+   * Stops per trip (Raquel, 4 december): gemiddeld drie per chauffeur, ook in Amsterdam, want daar kost het
+   * tussen de adressen door vaak toch langer. Vorig jaar was het gemiddeld drie.
    */
-  maxStops: { regio: 5, daarbuiten: 3 },
+  maxStops: { regio: 3, daarbuiten: 3 },
   /** A fixed early delivery ("vóór 10:00", "vóór 9:00") is a special and the first stop of its trip. Minutes after midnight. */
   earlyUntil: 10 * 60,
   /**
@@ -215,11 +218,10 @@ export const PLANNING = {
  * krijgen. Het platform herkent ze aan grootte, afstand en binnenstad (hieronder) en aan een vaste vroege tijd
  * (PLANNING.earlyUntil); met de hand aan- of uitzetten komt er pas bij als het Apps Script een kolom voor het
  * label heeft (docs/apps-script-wijzigingen-planning.md).
- * De getallen zijn een eerste inschatting en nog niet met Raquel en Misha afgestemd.
+ * Grootte en stops per rit zijn op 4 december met Raquel afgestemd; afstand en binnenstad zijn nog een eerste inschatting.
  */
 export const SPECIALS = {
-  /** Vanaf zo veel oliebollen past een bestelling niet meer naast andere in een personenauto (15 dozen). */
-  minBollen: 750,
+  // "Groot": meer oliebollen dan in één auto past (PLANNING.capacity).
   /** Vanaf zo veel kilometer enkele reis vanaf de bakkerij is een adres een rit op zich. */
   farKm: 50,
   /** Postcodes van de binnenstad van Amsterdam waar je met de auto slecht komt: Burgwallen (Dam, Wallen) en Nieuwmarkt. */

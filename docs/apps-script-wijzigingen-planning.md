@@ -20,7 +20,7 @@ nieuwe versie:
 |---|---|
 | Specials herkennen (vaste vroege tijd, groot, ver weg, binnenstad) en apart zetten, met eigen bezorger en aparte ritten | Routes, Zakelijk |
 | Een stop uit een rit halen met het kruisje; "Nog in te plannen" bovenaan | Routes |
-| Hooguit 5 stops per rit (3 met een adres buiten zone 1) | Routes, automatisch indelen |
+| Hooguit 3 stops en 750 oliebollen per rit (Raquel, 4 december) | Routes, automatisch indelen, Rooster |
 | Vroege levering (vóór 10:00) is een special met een eigen rit; komt een stop na de gevraagde tijd, dan schuift het vertrek vanzelf naar voren | Routes |
 | Bevestigen staat direct op het scherm; het scherm wacht niet meer op het script | Zakelijk |
 | Bezetting uit de bestellingen: bezorgers en inpakkers nodig, aangemeld, tekort | Rooster |

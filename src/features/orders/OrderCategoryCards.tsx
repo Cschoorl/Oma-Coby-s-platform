@@ -6,12 +6,15 @@ import type { Order } from "../../types/order";
 import { Badge, Bollenteller, Card, Notice, SectionTitle, Segmented, fieldLabel, formatEuro, ghostButton, inputClass, primaryButton, toast } from "../../components/ui";
 import { OrderFilters } from "./OrderFilters";
 import { TYPE_CHOICES, popupLeft } from "../../lib/categories";
+import { NewBusinessOrder } from "./NewBusinessOrder";
+import { ConfirmChoice, type ConfirmNow } from "./ConfirmChoice";
 
 type Run = (change: () => Promise<unknown>) => Promise<void>;
 
 /**
  * A new order or extra pop-up stock, added by beheer. It becomes a row in Totaal_lijst bestellingen
- * (column Type: Zakelijk, Barter, Particulier or Pop-up) and a line in the change log.
+ * (column Type: Barter, Particulier or Pop-up) and a line in the change log. Zakelijk gets the fields of the
+ * order form and goes to Zakelijke aanvragen as bevestigd (NewBusinessOrder).
  */
 export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-up" }: { state: DashboardState; session: Session; run: Run; onDone: (id: string | null) => void; initialType?: string }) {
   const dates = useMemo(
@@ -19,7 +22,9 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
     [state.orders, state.agenda]
   );
   const [type, setType] = useState(initialType);
-  const [form, setForm] = useState({ locationName: "", deliveryDate: dates[0] ?? "", withRaisins: "", withoutRaisins: "", fulfilment: "bezorgen" as "bezorgen" | "afhalen", contactPerson: "", phone: "", email: "", address: "", postalCode: "", city: "", pickupLocation: "", note: "" });
+  const [form, setForm] = useState({ locationName: "", deliveryDate: dates[0] ?? "", withRaisins: "", withoutRaisins: "", fulfilment: "bezorgen" as "bezorgen" | "afhalen", contactPerson: "", phone: "", email: "", address: "", postalCode: "", city: "", pickupLocation: "", deliveryMoment: "", note: "" });
+  const [confirm, setConfirm] = useState<ConfirmNow>({ now: false, how: "" });
+  const moments = useMemo(() => Array.from(new Set(state.orders.map((o) => o.deliveryMoment ?? "").filter(Boolean))).sort(), [state.orders]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const popup = type === "Pop-up";
@@ -40,14 +45,37 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
       };
       await run(async () => {
         id = (await backend.createOrder(session, input)).id;
+        if (!popup && confirm.now && id) await backend.markConfirmed(session, id, confirm.how, true);
       });
-      toast(popup ? `Pop-upvoorraad ${id} aangemaakt.` : `Bestelling ${id} aangemaakt.`);
+      toast(popup ? `Pop-upvoorraad ${id} aangemaakt.` : confirm.now ? `Bestelling ${id} aangemaakt en bevestigd.` : `Bestelling ${id} aangemaakt.`);
       onDone(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Aanmaken is mislukt.");
     } finally {
       setBusy(false);
     }
+  }
+
+  const typeField = (
+    <label className="grid gap-1 text-sm">
+      <span className={fieldLabel}>Soort</span>
+      <select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
+        {TYPE_CHOICES.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  if (type === "Zakelijk") {
+    return (
+      <Card>
+        <SectionTitle title="Nieuwe zakelijke bestelling" subtitle="Alles wat het zakelijke bestelformulier vraagt. Komt bij Zakelijk als bevestigd en staat dan hier in Bestellingen." />
+        <NewBusinessOrder state={state} session={session} run={run} typeField={typeField} onDone={onDone} />
+      </Card>
+    );
   }
 
   return (
@@ -61,16 +89,7 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
         }
       />
       <div className="grid gap-4">
-        <label className="grid gap-1 text-sm">
-          <span className={fieldLabel}>Soort</span>
-          <select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
-            {TYPE_CHOICES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {typeField}
         <label className="grid gap-1 text-sm">
           <span className={fieldLabel}>{popup ? "Pop-up (naam of plek)" : type === "Particulier" ? "Naam klant" : "Naam onderneming"}</span>
           <input className={inputClass} value={form.locationName} onChange={(e) => set("locationName")(e.target.value)} placeholder={popup ? "bijv. Pop-up Schaatsbaan" : ""} />
@@ -117,6 +136,15 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
                   <input className={inputClass} value={form.postalCode} onChange={(e) => set("postalCode")(e.target.value)} placeholder="Postcode" aria-label="Postcode" />
                   <input className={inputClass} value={form.city} onChange={(e) => set("city")(e.target.value)} placeholder="Plaats" aria-label="Plaats" />
                 </div>
+                <label className="grid gap-1 text-sm">
+                  <span className="text-muted">Bezorgmoment</span>
+                  <input className={inputClass} list="nieuwe-bezorgmomenten" value={form.deliveryMoment} onChange={(e) => set("deliveryMoment")(e.target.value)} placeholder="bijv. tussen 9:00 en 15:00 uur" />
+                  <datalist id="nieuwe-bezorgmomenten">
+                    {moments.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </label>
               </div>
             ) : (
               <input className={inputClass} value={form.pickupLocation} onChange={(e) => set("pickupLocation")(e.target.value)} placeholder="Afhaallocatie" aria-label="Afhaallocatie" />
@@ -132,6 +160,7 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
           <span className={fieldLabel}>Opmerking</span>
           <input className={inputClass} value={form.note} onChange={(e) => set("note")(e.target.value)} />
         </label>
+        {!popup ? <ConfirmChoice value={confirm} onChange={setConfirm} /> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={primaryButton} disabled={busy} onClick={() => void save()}>

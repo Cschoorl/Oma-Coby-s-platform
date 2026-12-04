@@ -38,3 +38,6 @@ export function defaultConfirmation(order: Order, note: string): string {
   );
   return lines.join("\n");
 }
+
+/** How beheer confirmed an order without a mail from the platform ("Bevestigd zonder mail"). */
+export const MANUAL_WAYS = ["telefonisch", "per eigen mail", "via WhatsApp", "persoonlijk"];

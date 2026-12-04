@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState, OrderMeta } from "../../types/dashboard";
-import { emptyMeta } from "../../types/dashboard";
+import { emptyMeta, isConfirmed } from "../../types/dashboard";
 import type { Order } from "../../types/order";
-import { Badge, Bollenteller, Card, ConfirmPanel, CopyButton, EmptyState, Icon, Notice, SectionTitle, Segmented, formatDayLabel, ghostButton, inputClass, primaryButton, toast } from "../../components/ui";
-import { confirmationSubject, defaultConfirmation } from "../../utils/confirmation";
+import { Badge, Bollenteller, Card, ConfirmPanel, CopyButton, EmptyState, Icon, Notice, SectionTitle, Segmented, fieldLabel, formatDayLabel, ghostButton, inputClass, primaryButton, textAction, toast } from "../../components/ui";
+import { MANUAL_WAYS, confirmationSubject, defaultConfirmation } from "../../utils/confirmation";
 import { effectiveNote } from "../../utils/orderUtils";
 import { OrderEditCard, OrderHistory } from "./OrderEditCard";
 import { changesFor, formatChangeTime } from "../../lib/orderChanges";
@@ -21,10 +21,13 @@ interface OrdersAdminPageProps {
 
 type Filter = "review" | "confirm" | "confirmed" | "all";
 
-/** Bevestigd: the confirmation mail really went out (set only after a successful send). */
+/** The confirmation mail really went out (set only after a successful send). */
 const isSent = (meta: OrderMeta) => meta.confirmationStatus === "verzonden";
-/** The last attempt failed and nothing went out yet. */
-const sendFailed = (meta: OrderMeta) => !isSent(meta) && Boolean(meta.confirmationError);
+/** Bevestigd zonder mail: beheer agreed it by phone or in their own mail. */
+const isManual = (meta: OrderMeta) => meta.confirmationStatus === "handmatig";
+/** The last attempt failed and nothing is confirmed yet. */
+const sendFailed = (meta: OrderMeta) => !isConfirmed(meta) && Boolean(meta.confirmationError);
+
 type Kind = "alle" | OrderCategory;
 
 export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
@@ -48,8 +51,8 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
         if (kind !== "alle" && order.category !== kind) return false;
         if (filter === "review" && !(order.extras && meta.noteStatus !== "beoordeeld")) return false;
         // Pop-up stock has no buyer to confirm to.
-        if (filter === "confirm" && (isSent(meta) || order.category === "popup")) return false;
-        if (filter === "confirmed" && !isSent(meta)) return false;
+        if (filter === "confirm" && (isConfirmed(meta) || order.category === "popup")) return false;
+        if (filter === "confirmed" && !isConfirmed(meta)) return false;
         if (!q) return true;
         return [order.id, order.locationName, order.contactPerson, order.city, order.email ?? ""].some((v) => v.toLowerCase().includes(q));
       });
@@ -62,8 +65,8 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
     for (const order of state.orders) {
       const meta = state.meta[order.id] ?? emptyMeta;
       if (order.extras && meta.noteStatus !== "beoordeeld") review += 1;
-      if (!isSent(meta) && order.category !== "popup") confirm += 1;
-      if (isSent(meta)) confirmed += 1;
+      if (!isConfirmed(meta) && order.category !== "popup") confirm += 1;
+      if (isConfirmed(meta)) confirmed += 1;
     }
     const byKind = { regulier: 0, particulier: 0, popup: 0 };
     for (const order of state.orders) byKind[order.category] += 1;
@@ -136,8 +139,8 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
                   <span className="text-xs text-muted">{formatDayLabel(order.deliveryDate)} · {order.withRaisins + order.withoutRaisins} oliebollen</span>
                   <span className="flex flex-wrap gap-1">
                     {order.extras ? meta.noteStatus === "beoordeeld" ? <Badge tone="klaar">Opmerking beoordeeld</Badge> : <Badge tone="aandacht">Opmerking nieuw</Badge> : null}
-                    {isSent(meta) ? (
-                      <Badge tone="klaar">Bevestigd{meta.confirmationSentAt ? ` · ${formatChangeTime(meta.confirmationSentAt)}` : ""}</Badge>
+                    {isConfirmed(meta) ? (
+                      <Badge tone="klaar">✓ Bevestigd{isManual(meta) ? " zonder mail" : ""}{meta.confirmationSentAt ? ` · ${formatChangeTime(meta.confirmationSentAt)}` : ""}</Badge>
                     ) : sendFailed(meta) ? (
                       <Badge tone="probleem">Mail mislukt</Badge>
                     ) : meta.confirmationStatus === "concept" ? (
@@ -151,7 +154,7 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
             })}
             {orders.length === 0 ? (
               filter === "confirmed" ? (
-                <EmptyState title="Nog niets bevestigd." text="Hier komt een bestelling zodra de bevestigingsmail echt is verstuurd." />
+                <EmptyState title="Nog niets bevestigd." text="Hier komt een bestelling zodra de bevestigingsmail is verstuurd, of zodra je hem zelf op bevestigd zet." />
               ) : (
                 <EmptyState title="Niets te doen." text="Alle opmerkingen en bevestigingen in deze selectie zijn afgehandeld. Héééél netjes." />
               )
@@ -198,6 +201,8 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [askSend, setAskSend] = useState(false);
+  const [askManual, setAskManual] = useState(false);
+  const [manualHow, setManualHow] = useState(MANUAL_WAYS[0]);
 
   // Pick up edits made by someone else, unless this user is typing in the field.
   const [noteDirty, setNoteDirty] = useState(false);
@@ -212,6 +217,9 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
   }, [meta, order, textDirty]);
 
   const sent = isSent(meta);
+  const manual = isManual(meta);
+  const confirmed = isConfirmed(meta);
+  const confirmationId = `klantbevestiging-${order.id}`;
 
   async function act(key: string, change: () => Promise<unknown>, success: string) {
     setBusy(key);
@@ -241,6 +249,12 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
       setTextDirty(false);
       toast("Bevestiging is de deur uit.");
     }
+  }
+
+  async function setManual(on: boolean) {
+    setAskManual(false);
+    const ok = await act("manual", () => backend.markConfirmed(session, order.id, on ? manualHow : "", on), on ? "Op bevestigd gezet." : "Terug bij Nog bevestigen.");
+    if (ok && on) toast("Bevestigd. Hij staat nu bij Bevestigd.");
   }
 
   return (
@@ -286,6 +300,23 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
             ]}
           />
         </div>
+        {order.category !== "popup" ? (
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-lijn pt-3 text-sm">
+            <span className={fieldLabel}>Klantbevestiging</span>
+            {confirmed ? (
+              <Badge tone="klaar">✓ Bevestigd{manual ? ` zonder mail${meta.confirmationSentTo ? ` (${meta.confirmationSentTo})` : ""}` : ""}</Badge>
+            ) : sendFailed(meta) ? (
+              <Badge tone="probleem">! Mail mislukt</Badge>
+            ) : (
+              <Badge tone="aandacht">~ Nog bevestigen</Badge>
+            )}
+            {!confirmed ? (
+              <button type="button" className={textAction} onClick={() => document.getElementById(confirmationId)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+                Bevestigen
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
 
       {order.category === "popup" ? <PopupSalesCard order={order} state={state} session={session} run={run} /> : <DeliveryContactCard order={order} state={state} session={session} run={run} />}
@@ -322,13 +353,16 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
 
       {/* Pop-up stock has no buyer: no confirmation. */}
       {order.category !== "popup" ? (
-        <Card>
+        <Card className="scroll-mt-4">
+          <span id={confirmationId} />
           <SectionTitle
             title="Klantbevestiging"
-            subtitle="Controleer en pas de tekst aan voordat je verstuurt. Dit is een bevestiging, geen factuur."
+            subtitle="Verstuur de bevestiging per mail, of zet hem op bevestigd als je het al met de klant hebt afgesproken. Dit is een bevestiging, geen factuur."
             action={
               sent ? (
                 <Badge tone="klaar">Verzonden {formatChangeTime(meta.confirmationSentAt)}</Badge>
+              ) : manual ? (
+                <Badge tone="klaar">✓ Bevestigd zonder mail</Badge>
               ) : sendFailed(meta) ? (
                 <Badge tone="probleem">Versturen mislukt</Badge>
               ) : meta.confirmationStatus === "concept" ? (
@@ -344,6 +378,17 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
               {meta.confirmationSentTo ? ` naar ${meta.confirmationSentTo}` : ""}.
             </p>
           ) : null}
+          {manual ? (
+            <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-kerst-ink">
+              <span>
+                Bevestigd zonder mail{meta.confirmationSentTo ? `, ${meta.confirmationSentTo}` : ""}, op {formatChangeTime(meta.confirmationSentAt)}
+                {meta.updatedBy ? ` door ${meta.updatedBy}` : ""}.
+              </span>
+              <button type="button" className={textAction} disabled={busy !== null} onClick={() => void setManual(false)}>
+                Terugzetten naar Nog bevestigen
+              </button>
+            </p>
+          ) : null}
           {sendFailed(meta) ? (
             <div className="mb-3">
               <Notice tone="error">
@@ -355,19 +400,26 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
           <textarea
             className={`${inputClass} min-h-[320px] text-[13px] leading-relaxed`}
             value={text}
-            disabled={sent}
+            disabled={confirmed}
             onChange={(e) => {
               setText(e.target.value);
               setTextDirty(true);
             }}
           />
-          {!order.email ? (
+          {!order.email && !confirmed ? (
             <div className="mt-2">
-              <Notice tone="warning">Deze order heeft geen e-mailadres in de Sheet. Je kunt de bevestiging wel klaarzetten en kopiëren.</Notice>
+              <Notice tone="warning">Deze order heeft geen e-mailadres. Kopieer de bevestiging en stuur hem zelf, of zet hem op bevestigd als je het al hebt afgesproken.</Notice>
             </div>
           ) : null}
-          {!sent ? (
-            askSend ? (
+          {!confirmed ? (
+            askManual ? (
+              <div className="mt-3">
+                <ConfirmPanel confirmLabel="Ja, zet op bevestigd" busy={busy === "manual"} onConfirm={() => void setManual(true)} onCancel={() => setAskManual(false)}>
+                  <p>De klant krijgt geen mail van het platform. Hoe heb je het bevestigd?</p>
+                  <Segmented label="Hoe bevestigd" value={manualHow} onChange={setManualHow} options={MANUAL_WAYS.map((w) => [w, w.charAt(0).toUpperCase() + w.slice(1)] as [string, string])} />
+                </ConfirmPanel>
+              </div>
+            ) : askSend ? (
               <div className="mt-3">
                 <ConfirmPanel confirmLabel="Ja, versturen" busy={busy === "send"} onConfirm={() => void sendConfirmation()} onCancel={() => setAskSend(false)}>
                   <p>
@@ -404,6 +456,10 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
                   Standaardtekst
                 </button>
                 <CopyButton text={text} label="Kopiëren" className={ghostButton} />
+                <button type="button" className={ghostButton} disabled={busy !== null} onClick={() => setAskManual(true)}>
+                  <Icon name="check" />
+                  Bevestigd zonder mail
+                </button>
               </div>
             )
           ) : null}

@@ -3,7 +3,7 @@ import type { Order } from "../../types/order";
 import { PLANNING } from "../../config";
 import { stopAddress } from "../../utils/orderUtils";
 import { drivesOn, findVolunteer, homeAddress, orderPart, orderWindow, toHhmm } from "./routeUtils";
-import { isEarly, maxStopsFor } from "./specials";
+import { isEarly, maxStopsFor, stopsRule } from "./specials";
 
 /*
  * Automatic planning of one delivery day.
@@ -342,7 +342,7 @@ export function makePlan(input: PlanInput): Plan {
           : reasons.has("tijd")
             ? "Past bij niemand meer binnen de tijd (dagdeel of gevraagde tijd)."
             : reasons.has("stops")
-              ? `De ritten zitten aan hun maximum: ${PLANNING.maxStops.regio} stops in Amsterdam en omgeving, ${PLANNING.maxStops.daarbuiten} met een adres daarbuiten.`
+              ? `De ritten zitten aan hun maximum: ${stopsRule()}.`
               : reasons.has("vol")
                 ? "Er is geen plek meer: de auto's zitten vol."
                 : reasons.has("capaciteit")

@@ -48,6 +48,12 @@ export function isEarly(order: Order): boolean {
   return orderWindow(order)[1] <= PLANNING.earlyUntil;
 }
 
+/** "hooguit 3 stops per rit", or with a different number outside Amsterdam en omgeving. */
+export function stopsRule(): string {
+  const { regio, daarbuiten } = PLANNING.maxStops;
+  return regio === daarbuiten ? `hooguit ${regio} stops per rit` : `hooguit ${regio} stops per rit in Amsterdam en omgeving, ${daarbuiten} met een adres daarbuiten`;
+}
+
 /** Most stops a trip with these orders may have. */
 export function maxStopsFor(orders: Order[]): number {
   return orders.every(inRegion) ? PLANNING.maxStops.regio : PLANNING.maxStops.daarbuiten;
@@ -58,7 +64,7 @@ export function specialReasons(order: Order, business?: BusinessOrder): SpecialR
   const reasons: SpecialReason[] = [];
   if (isEarly(order)) reasons.push({ kind: "vroeg", label: "Vroeg", detail: `vóór ${clock(orderWindow(order)[1])}` });
   const n = pieces(order);
-  if (n >= SPECIALS.minBollen) reasons.push({ kind: "groot", label: "Groot", detail: `${n.toLocaleString("nl-NL")} oliebollen` });
+  if (n > PLANNING.capacity) reasons.push({ kind: "groot", label: "Groot", detail: `${n.toLocaleString("nl-NL")} oliebollen` });
 
   const km = business?.totals.deliveryKm;
   if (km && km >= SPECIALS.farKm) reasons.push({ kind: "ver", label: "Ver weg", detail: `± ${Math.round(km).toLocaleString("nl-NL")} km enkele reis` });

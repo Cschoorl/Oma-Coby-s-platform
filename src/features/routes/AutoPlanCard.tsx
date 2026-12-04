@@ -7,6 +7,7 @@ import { PLANNING } from "../../config";
 import { effectiveCourier, stopAddress } from "../../utils/orderUtils";
 import { describeWindow, makePlan, type Plan } from "./planner";
 import { drivesOn, homeAddress, rosterCouriers, toHhmm } from "./routeUtils";
+import { stopsRule } from "./specials";
 
 interface AutoPlanCardProps {
   state: DashboardState;
@@ -90,7 +91,7 @@ export function AutoPlanCard({ state, session, date, orders, fixedIds = [], apar
     <Card>
       <SectionTitle
         title="Stap 1 · Wie rijdt wat?"
-        help={`Verdeelt de gewone bezorgingen van ${formatDayLabel(date)} over de bezorgers op het rooster (staat daar nog niemand, dan over wie zich aanmeldde). Hooguit ${PLANNING.maxStops.regio} stops per rit, ${PLANNING.maxStops.daarbuiten} met een adres buiten Amsterdam en omgeving; elke rit start bij de loods en de laatste eindigt zo dicht mogelijk bij huis. Specials doen niet mee: die geef je hieronder zelf een bezorger. Er verandert pas iets als je het voorstel overneemt.`}
+        help={`Verdeelt de gewone bezorgingen van ${formatDayLabel(date)} over de bezorgers op het rooster (staat daar nog niemand, dan over wie zich aanmeldde). ${stopsRule().replace(/^h/, "H")} en hooguit ${PLANNING.capacity} oliebollen; elke rit start bij de loods en de laatste eindigt zo dicht mogelijk bij huis. Specials doen niet mee: die geef je hieronder zelf een bezorger. Er verandert pas iets als je het voorstel overneemt.`}
       />
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">

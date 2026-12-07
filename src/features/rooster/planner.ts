@@ -77,6 +77,11 @@ export interface Planner {
   dayOrders: (date: string) => DayOrderLine[];
   /** People the orders ask for on this shift (bezorgen, inpakken); null for the bar and for days without orders. */
   demand: (lane: Lane) => LaneDemand | null;
+  /**
+   * Couriers who have deliveries of this day and dagdeel on Routes but no bezorg-shift here (planned before
+   * Routes and the Rooster were linked, or in a browser that still ran the old platform); Raquel, 7 december.
+   */
+  couriersFromRoutes: (lane: Lane) => string[];
   /** How many people signed up for this shift. */
   signedUp: (lane: Lane) => number;
   /** The final briefing for someone planned on a day: times, the packing work or the route. */

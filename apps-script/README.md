@@ -109,6 +109,15 @@ in dezelfde kolommen en hetzelfde formaat als het formulier ("Vrijdag 18 decembe
   taak per dag(deel) in `STAFFING_TARGETS`. Daarmee kleurt de bezettingskalender en stelt de aanmeldpagina
   rustige momenten voor (de aanmeldpagina krijgt alleen aantallen, geen namen).
 - Vult iemand een adres in, dan voegt het script achteraan een kolom `Adres` toe (het 2025-formulier had die niet).
+- Beheer kan een aanmelding **uitzetten** (Vrijwilligers → naam → *Aanmelding uitzetten*; actie `setVolunteerActive`,
+  alleen beheer), bijvoorbeeld als iemand zich twee keer heeft aangemeld. Het script zet dan achteraan een kolom `Actief`
+  met `nee`. De rij blijft staan (de wijzigcode blijft werken), maar telt nergens meer mee: niet in Vrijwilligers, het
+  Rooster, Routes, de roostermail of de aantallen op de aanmeldpagina. Beheer ziet zo'n rij onder *Uitgezet* en kan hem
+  weer aanzetten (`ja`). In de Sheet zelf `nee` typen in die kolom werkt ook.
+- Beheer kan een aanmelding ook **aanpassen** (Vrijwilligers → naam → *Aanmelding aanpassen*; actie `volunteerEditToken`,
+  alleen beheer): het script geeft de wijzigcode van die rij terug (een rij van het oude formulier krijgt er dan een) en het
+  platform opent `#/aanmelden?wijzig=…`, hetzelfde formulier als "Mijn aanmelding wijzigen". Opslaan gaat via `updateVolunteer`,
+  dus de vrijwilliger krijgt de mail "Je wijziging is binnen" en planning@ de melding met wat het was.
 
 Het Google Formulier blijft gewoon werken; je kunt het naast de aanmeldpagina gebruiken of de aanmeldpagina
 in de plaats ervan delen.
@@ -299,6 +308,12 @@ Instellen in het tabblad **Instellingen** (`sleutel`, `waarde`); zonder regel ge
 | `rooster_mail_afzender` | de afzender van de vrijwilligersmails (`vrijwilligers_afzender`, anders planning@) | het afzenderadres. Het moet in Gmail van het account achter het script onder Instellingen → Accounts → *Verzenden als* staan; anders gaat de mail vanaf dat account zelf |
 | `rooster_mail_dagen_vooraf` | `1` | hoeveel dagen voor de dienst: `1` is de dag ervoor, `0` de dag zelf, `2` twee dagen ervoor |
 | `rooster_app_bericht` | zie `CONFIG.ROSTER_MAIL.message` | de tekst van het WhatsApp-bericht, met `{voornaam}`, `{wanneer}` (morgen), `{dag}` (woensdag 9 december) en `{diensten}` |
+| `platform_link` | `CONFIG.PLATFORM_URL` | de link in de inlogregels onder het bericht |
+
+Onder elk bericht staan de **inlogregels** (Mark, 7 december): de link naar het platform, "Naam: je eigen voor- en
+achternaam" en de code van de rol (`CODE_INPAKKER` bij inpakken, `CODE_BEZORGER` bij bezorgen; `rosterLoginText_`).
+Dezelfde regels staan onder de berichten op de pagina's Routes en Rooster; daarvoor krijgt beheer die twee codes mee in
+de stand van het platform (`loginCodes` in `viewFor_`). Inpakkers, bezorgers en helpers krijgen ze niet.
 
 Het telefoonnummer komt uit de aanmelding met dezelfde naam als in het rooster. Zonder bruikbaar nummer staat het
 bericht er wel, zonder knop. Het uur van verzenden (`CONFIG.ROSTER_MAIL.hour`) wijzig je in de code; voer daarna

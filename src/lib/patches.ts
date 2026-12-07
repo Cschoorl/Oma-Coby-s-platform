@@ -1,4 +1,4 @@
-import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput, PrintRequest } from "../types/dashboard";
+import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput, PrintRequest, Volunteer } from "../types/dashboard";
 import { emptyPacking } from "../types/dashboard";
 import type { BusinessStatus } from "../types/business";
 import { businessToOrder } from "../features/business/business";
@@ -47,6 +47,16 @@ export const patches = {
     roster: [...(s.roster ?? []).filter((r) => r.id !== shift.id), { ...shift, by: name, at: stamp() }]
   }),
   rosterRemove: (id: string) => (s: DashboardState): DashboardState => ({ ...s, roster: (s.roster ?? []).filter((r) => r.id !== id) }),
+  /** A signup moves between the volunteers and the switched-off list. */
+  volunteerActive: (id: string, active: boolean) => (s: DashboardState): DashboardState => {
+    const off = s.volunteersOff ?? [];
+    const v = (active ? off : s.volunteers).find((x) => x.id === id);
+    if (!v) return s;
+    const without = (list: Volunteer[]) => list.filter((x) => x.id !== id);
+    return active
+      ? { ...s, volunteers: [...s.volunteers, v], volunteersOff: without(off) }
+      : { ...s, volunteers: without(s.volunteers), volunteersOff: [...off, v] };
+  },
   needed: (entries: NeededInput[]) => (s: DashboardState): DashboardState => ({
     ...s,
     agenda: [

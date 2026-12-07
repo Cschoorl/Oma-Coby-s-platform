@@ -1,5 +1,6 @@
-import type { RosterShift, RouteInfo } from "../../types/dashboard";
+import type { LoginCodes, RosterShift, RouteInfo } from "../../types/dashboard";
 import { firstName } from "../../components/Avatar";
+import { loginLines, loginRoles } from "../../lib/loginText";
 import { minutes } from "./roster";
 import { plainNote } from "./status";
 
@@ -7,7 +8,8 @@ import { plainNote } from "./status";
  * The WhatsApp message for someone who is on the rooster (planningscall 1 december: people do not read
  * their mail the evening before, so the planner sends it by WhatsApp). Same words as the message in the
  * daily roostermail of the script (CONFIG.ROSTER_MAIL.message and rosterShiftText_ in apps-script/Code.gs),
- * with the route or the packing work of that day added. Sending stays by hand: this only fills the message.
+ * with the route or the packing work of that day added, and the login lines under it (src/lib/loginText.ts).
+ * Sending stays by hand: this only fills the message.
  */
 
 const LOODS = "Aalsmeerderweg 85, Aalsmeer";
@@ -36,6 +38,8 @@ export interface BriefingInput {
   /** What is packed that day. */
   orders: number;
   pieces: number;
+  /** The codes for the login lines; beheer gets them with the state. */
+  codes?: LoginCodes;
 }
 
 export function briefingText(input: BriefingInput): string {
@@ -60,18 +64,20 @@ export function briefingText(input: BriefingInput): string {
   if (joined.some((s) => s.role === "autokoerier")) {
     const stops = input.routes.reduce((sum, r) => sum + r.orderIds.length, 0);
     if (stops > 0) {
-      extras.push(`Je route heeft ${stops} ${stops === 1 ? "stop" : "stops"}. Alle adressen en aantallen: ${input.courierLink} (inloggen met de bezorgerscode)`);
+      extras.push(`Je route heeft ${stops} ${stops === 1 ? "stop" : "stops"}. Alle adressen en aantallen: ${input.courierLink}`);
       for (const r of input.routes) if (r.mapsUrl) extras.push(`Route in Google Maps${input.routes.length > 1 && r.part ? ` (${r.part})` : ""}: ${r.mapsUrl}`);
     } else {
       extras.push("Je route en de adressen krijg je de avond van tevoren.");
     }
   }
   const notes = input.shifts.map((s) => plainNote(s.note)).filter(Boolean);
+  const login = loginLines(loginRoles(joined), input.codes);
 
   return [
     `Hoi ${firstName(input.name)}! Een berichtje van Oma Coby's Oliebollenbar: ${when ? `${when.toLowerCase()} (${day})` : `op ${day}`} sta je op het rooster. ${list.charAt(0).toUpperCase()}${list.slice(1)}.`,
     ...extras,
     ...notes,
+    ...(login.length > 0 ? ["", ...login] : []),
     "",
     "Lukt dat nog? Laat het even weten als er iets tussenkomt. Tot dan!"
   ].join("\n");
@@ -81,7 +87,7 @@ export function briefingText(input: BriefingInput): string {
  * The first message, as soon as someone is planned (planningscall 1 december): that they are on the rooster
  * and on which days, without a route. One message for all their new shifts, so nobody gets three in a row.
  */
-export function noticeText(name: string, shifts: RosterShift[]): string {
+export function noticeText(name: string, shifts: RosterShift[], codes?: LoginCodes): string {
   const sorted = [...shifts].sort((a, b) => a.date.localeCompare(b.date) || minutes(a.start) - minutes(b.start));
   const dayOf = (iso: string) => {
     const d = new Date(`${iso}T12:00:00`);
@@ -89,9 +95,11 @@ export function noticeText(name: string, shifts: RosterShift[]): string {
   };
   const line = (s: RosterShift) => `${dayOf(s.date)}: ${shiftText(s)}`;
   const delivers = sorted.some((s) => s.role === "autokoerier");
+  const login = loginLines(loginRoles(sorted), codes);
   return [
     `Hoi ${firstName(name)}! Leuk dat je meehelpt bij Oma Coby's Oliebollenbar. Je staat ingepland${sorted.length === 1 ? ` op ${line(sorted[0])}.` : ":"}`,
     ...(sorted.length === 1 ? [] : sorted.map((s) => `- ${line(s)}`)),
+    ...(login.length > 0 ? ["", ...login] : []),
     "",
     `De avond van tevoren krijg je de definitieve tijden${delivers ? " en je route" : ""}. Kun je toch niet? Laat het ons zo snel mogelijk weten. Tot dan!`
   ].join("\n");

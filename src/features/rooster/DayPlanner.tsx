@@ -488,20 +488,31 @@ function DaySummary({ date, demand, lanes, p }: { date: string; demand: DayDeman
         {cell("Inpakkers", `${packers.planned} / ${packers.needed}`, match(packers), short(packers))}
       </dl>
       {open ? (
-        <ul id={`bestellingen-${date}`} className="mt-3 grid gap-px rounded-md bg-lijn" aria-label="Bestellingen van deze dag">
+        // From sm up one grid for all rows (subgrid), so aantal, soort, special, tijd and bezorger stand in columns
+        // whatever a row has; an empty cell keeps its place. On a phone the parts wrap as before.
+        <ul
+          id={`bestellingen-${date}`}
+          className="mt-3 grid gap-y-px rounded-md bg-lijn sm:grid-cols-[minmax(min-content,1fr)_auto_auto_auto_auto_auto] sm:gap-x-3"
+          aria-label="Bestellingen van deze dag"
+        >
           {lines.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-papier px-3 py-2 text-sm first:rounded-t-md last:rounded-b-md">
-              <a className="min-w-[140px] flex-1 font-bold text-krent underline-offset-4 hover:underline" href={`#/orders?order=${encodeURIComponent(l.id)}`} title={`Open ${l.id} op Bestellingen`}>
+            <li
+              key={l.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-papier px-3 py-2 text-sm first:rounded-t-md last:rounded-b-md sm:col-span-full sm:grid sm:grid-cols-subgrid"
+            >
+              <a className="min-w-[140px] flex-1 font-bold text-krent underline-offset-4 hover:underline sm:min-w-0" href={`#/orders?order=${encodeURIComponent(l.id)}`} title={`Open ${l.id} op Bestellingen`}>
                 {l.name}
               </a>
-              <span className="w-24 text-right tabular-nums text-krent">{formatNumber(l.pieces)} bollen</span>
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="whitespace-nowrap text-right tabular-nums text-krent">{formatNumber(l.pieces)} bollen</span>
+              <span className="flex">
                 <Badge tone={l.delivery ? "neutral" : "zacht"}>{l.delivery ? "Bezorgen" : l.popup ? "Gaat mee" : "Afhalen"}</Badge>
+              </span>
+              <span className="flex flex-wrap items-center gap-1.5 empty:hidden sm:empty:flex">
                 {l.popup ? <Badge tone="aandacht">Pop-upvoorraad</Badge> : null}
                 {l.special ? <Tag>✦ Special</Tag> : null}
               </span>
-              <span className="text-xs tabular-nums text-muted">{l.time}</span>
-              {l.delivery ? <span className={`text-xs ${l.courier ? "text-krent" : "text-gouwe-ink"}`}>{l.courier ? `bezorger: ${l.courier}` : "nog geen bezorger"}</span> : null}
+              <span className="text-xs tabular-nums text-muted empty:hidden sm:empty:block">{l.time}</span>
+              <span className={`text-xs empty:hidden sm:empty:block ${l.courier ? "text-krent" : "text-gouwe-ink"}`}>{l.delivery ? (l.courier ? `bezorger: ${l.courier}` : "nog geen bezorger") : null}</span>
             </li>
           ))}
         </ul>

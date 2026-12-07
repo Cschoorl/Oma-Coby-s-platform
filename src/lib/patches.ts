@@ -1,4 +1,4 @@
-import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput } from "../types/dashboard";
+import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput, PrintRequest } from "../types/dashboard";
 import { emptyPacking } from "../types/dashboard";
 import type { BusinessStatus } from "../types/business";
 import { businessToOrder } from "../features/business/business";
@@ -25,6 +25,13 @@ export const patches = {
     packing(orderId, () => ({ [part]: done, ...(part !== "totaal" && !done ? { totaal: false } : {}) })),
   complete: (orderId: string, name: string) => packing(orderId, () => ({ packedBy: name, packedAt: stamp() })),
   reopen: (orderId: string, name: string) => packing(orderId, () => ({ packedBy: "", packedAt: "", claimedBy: name, claimedAt: stamp() })),
+  /** Labels on their way to the printstation; the ids "nieuw…" are never printed from (the station waits for the Sheet). */
+  printRequest: (items: PrintRequest[], name: string) => (s: DashboardState): DashboardState => ({
+    ...s,
+    printJobs: [...items.map((item, i) => ({ id: `nieuw-${Date.now()}-${i}`, ...item, by: name, at: stamp(), printedAt: "", printedBy: "", error: "" })), ...(s.printJobs ?? [])]
+  }),
+  /** The printstation was switched off on purpose: the phones see that right away. */
+  stationOff: () => (s: DashboardState): DashboardState => ({ ...s, printStation: null }),
   packNote: (itemId: string, name: string, done: boolean) => (s: DashboardState): DashboardState => {
     const packNotes = { ...(s.packNotes ?? {}) };
     if (done) packNotes[itemId] = { by: name, at: stamp() };

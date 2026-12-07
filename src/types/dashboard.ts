@@ -323,6 +323,46 @@ export interface DashboardState {
   bakeShares: BakeShare[];
   /** Where the counts go (Instellingen: bakkerij_whatsapp, bakkerij_email); empty = choose when sharing. */
   bakery: { phone: string; email: string };
+  /**
+   * Labels sent to the printstation (the laptop with the DYMO), the latest first. Missing when the
+   * Apps Script does not know the printstation yet: then the platform only prints on the device itself.
+   */
+  printJobs?: PrintJob[];
+  /** The laptop that prints the labels: who switched it on, which device, and its last sign of life. Null when none is on. */
+  printStation?: PrintStation | null;
+}
+
+/** A request to print the box labels of one order on the printstation. */
+export interface PrintJob {
+  id: string;
+  orderId: string;
+  /** Boxes per kind. */
+  met: number;
+  zonder: number;
+  by: string;
+  /** "2026-12-30 09:12:00". */
+  at: string;
+  /** "" while it waits for the printstation. */
+  printedAt: string;
+  printedBy: string;
+  /** Why printing failed on the station; "" when it went well. A failed job is not printed again by itself. */
+  error: string;
+}
+
+/** What a phone asks the printstation to print: the boxes of one order. */
+export interface PrintRequest {
+  orderId: string;
+  met: number;
+  zonder: number;
+}
+
+/** The printstation's last sign of life (every minute while it is on). */
+export interface PrintStation {
+  name: string;
+  /** "Windows-laptop", "Mac", … */
+  device: string;
+  /** "2026-12-30 09:12:00". */
+  at: string;
 }
 
 /** One time the bake counts of a delivery day were passed on. */

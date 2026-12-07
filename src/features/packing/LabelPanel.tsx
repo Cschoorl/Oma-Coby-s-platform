@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { LABEL_SIZE, MAX_PER_DOOS } from "../../config";
-import type { DashboardState } from "../../types/dashboard";
+import type { DashboardState, PrintJob } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { minBoxes, splitPieces, type BoxKind } from "../../utils/boxes";
-import { Icon, fieldLabel, ghostButton, primaryButton } from "../../components/ui";
+import { Icon, fieldLabel, ghostButton, primaryButton, textAction } from "../../components/ui";
 import { DymoLabel, labelsFor, loadAutoPrint, printLabels, saveAutoPrint } from "./labels";
+import { jobStatus, timeOf } from "./station";
 
 const kindLabel: Record<BoxKind, string> = { met: "MET", zonder: "ZONDER" };
 const doos = (n: number) => `${n} ${n === 1 ? "doos" : "dozen"}`;
@@ -21,11 +22,19 @@ export function boxPlan(order: Pick<Order, "withRaisins" | "withoutRaisins">): s
     .join(" en ");
 }
 
+/** Sending labels to the printstation: the latest job of this order, whether the station is on, and how to send (again). */
+export interface StationLink {
+  job?: PrintJob;
+  online: boolean;
+  send: (boxes: Record<BoxKind, number>) => void;
+}
+
 /**
  * Print the box labels of one packed order. The number of boxes per kind starts at the fewest
  * that keep every box at or under MAX_PER_DOOS; the packer can add boxes when they used more.
+ * With a printstation the labels go to the laptop with the DYMO; printing on this device stays possible.
  */
-export function LabelPanel({ state, order, onClose }: { state: DashboardState; order: Order; onClose: () => void }) {
+export function LabelPanel({ state, order, onClose, station }: { state: DashboardState; order: Order; onClose: () => void; station?: StationLink }) {
   const [counts, setCounts] = useState<Record<BoxKind, number>>({ met: minBoxes(order.withRaisins), zonder: minBoxes(order.withoutRaisins) });
   const [auto, setAuto] = useState(loadAutoPrint);
   const labels = labelsFor(state, order, counts);
@@ -79,32 +88,90 @@ export function LabelPanel({ state, order, onClose }: { state: DashboardState; o
 
       {labels[0] ? <LabelPreview>{<DymoLabel label={labels[0]} />}</LabelPreview> : null}
 
+      {station ? <JobStatus job={station.job} online={station.online} /> : null}
+
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButton} onClick={() => void printLabels(labels)}>
-          <Icon name="print" />
-          Print {labels.length} {labels.length === 1 ? "label" : "labels"}
-        </button>
+        {station ? (
+          <>
+            <button type="button" className={primaryButton} onClick={() => station.send(counts)}>
+              <Icon name="print" />
+              {station.job ? "Opnieuw naar de DYMO" : "Naar de DYMO"} · {labels.length}
+            </button>
+            <button type="button" className={textAction} onClick={() => void printLabels(labels)}>
+              Hier printen
+            </button>
+          </>
+        ) : (
+          <button type="button" className={primaryButton} onClick={() => void printLabels(labels)}>
+            <Icon name="print" />
+            Print {labels.length} {labels.length === 1 ? "label" : "labels"}
+          </button>
+        )}
         <button type="button" className={ghostButton} onClick={onClose}>
           Klaar
         </button>
       </div>
-      <label className="flex items-center gap-2 text-xs text-krent">
-        <input
-          type="checkbox"
-          className="h-4 w-4 accent-krent"
-          checked={auto}
-          onChange={(e) => {
-            setAuto(e.target.checked);
-            saveAutoPrint(e.target.checked);
-          }}
-        />
-        Op dit apparaat meteen printen na Afronden
-      </label>
+      {station ? null : (
+        <label className="flex items-center gap-2 text-xs text-krent">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-krent"
+            checked={auto}
+            onChange={(e) => {
+              setAuto(e.target.checked);
+              saveAutoPrint(e.target.checked);
+            }}
+          />
+          Op dit apparaat meteen printen na Afronden
+        </label>
+      )}
       <p className="text-[11px] text-muted">
-        Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm), liggend, schaal 100%.
+        {station ? "Hier printen? " : ""}Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm, "99014 Shipping"), schaal 100%.
       </p>
     </section>
   );
+}
+
+/** Where the labels are: on their way to the printstation, waiting for it, printed there, or failed there. */
+function JobStatus({ job, online }: { job?: PrintJob; online: boolean }) {
+  if (!job) {
+    return online ? (
+      <p className="text-xs font-bold text-kerst-ink" role="status">
+        ✓ Het printstation staat aan.
+      </p>
+    ) : (
+      <p className="text-xs text-muted" role="status">
+        Het printstation staat nu niet aan. Stuur je de labels toch, dan komen ze eruit zodra het aan staat.
+      </p>
+    );
+  }
+  const boxes = job.met + job.zonder;
+  const word = boxes === 1 ? "label" : "labels";
+  switch (jobStatus(job)) {
+    case "gedaan":
+      return (
+        <p className="rounded-md bg-kerst-50 px-3 py-2 text-sm font-bold text-kerst-ink" role="status">
+          ✓ {boxes} {word} geprint op de DYMO om {timeOf(job.printedAt)}
+        </p>
+      );
+    case "mislukt":
+      return (
+        <p className="rounded-md bg-feest-50 px-3 py-2 text-sm text-feest-ink" role="status">
+          <b>! Printen mislukte op het printstation</b> ({job.error}). Stuur de labels opnieuw, of print ze hier.
+        </p>
+      );
+    default:
+      return online ? (
+        <p className="flex items-center gap-2 rounded-md bg-gouwe-50 px-3 py-2 text-sm font-bold text-gouwe-ink" role="status">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-gouwe" aria-hidden="true" />
+          {boxes} {boxes === 1 ? "label gaat" : "labels gaan"} naar de DYMO…
+        </p>
+      ) : (
+        <p className="rounded-md bg-gouwe-50 px-3 py-2 text-sm text-gouwe-ink" role="status">
+          <b>~ {boxes} {word} in de wachtrij.</b> Het printstation staat nu niet aan; ze komen eruit zodra het aan staat. Haast? Print ze hier.
+        </p>
+      );
+  }
 }
 
 /** The first label at real proportions, scaled down to fit the card. */

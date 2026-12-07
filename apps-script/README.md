@@ -258,6 +258,21 @@ vrijwilligers op een dienst. Het script bewaart dat op twee plekken:
 Acties (alleen beheer): `saveShift` (inplannen, verplaatsen, tijden wijzigen), `removeShift` en `setNeeded`.
 Zie `docs/rooster.md` voor het scherm.
 
+## Printstation (labels vanaf de telefoon naar de DYMO)
+
+Inpakkers ronden af op hun telefoon; de laptop in de loods met de DYMO heeft de pagina **Printstation** open en
+print de labels. Zie `docs/printstation.md` voor het scherm en het klaarzetten van de laptop.
+
+- **Tabblad `Printopdrachten`** (maakt het script zelf aan): `id`, `order_id`, `met_dozen`, `zonder_dozen`,
+  `aangevraagd_door`, `aangevraagd_op`, `geprint_op`, `geprint_door`, `fout`. Leeg `geprint_op` = wacht op het
+  station; `fout` gevuld = printen mislukte daar (de telefoon ziet de reden). Het platform krijgt de laatste 60.
+- **Script-eigenschap `PRINTSTATION`**: `{"name","device","at"}`, de hartslag van het station (elke minuut terwijl
+  het aan staat); leeg als het uit staat. *Persoonsgegevens verwijderen* maakt hem ook leeg.
+- Acties (inpakker en beheer): `requestLabels` (`orderId`, `met`, `zonder`, of `items: [...]` voor een hele dag),
+  `claimPrintJobs` (`ids`: alleen wat nog niemand nam komt terug, zodat twee stations nooit dubbel printen),
+  `setPrintError` (`ids`, `error`; `""` haalt de fout weg), `stationHeartbeat` (`device`) en `stationOff`.
+- Elke actie, ook de hartslag, hoogt de versie op: zo zien telefoons binnen een paar seconden of het station aan staat.
+
 ## Dagelijkse roostermail aan de planner
 
 Elke ochtend rond 7:00 mailt het script de planner wie er **de volgende dag** op het rooster staat: per persoon het

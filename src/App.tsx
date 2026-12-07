@@ -7,6 +7,7 @@ import { OrdersAdminPage } from "./features/orders/OrdersAdminPage";
 import { PackingPage } from "./features/packing/PackingPage";
 import { BakeryPage } from "./features/bakery/BakeryPage";
 import { PackingSlipsPage } from "./features/packing/PackingSlipsPage";
+import { PrintStationPage } from "./features/packing/PrintStationPage";
 import { CourierPage } from "./features/routes/CourierPage";
 import { PageIcon } from "./components/PageIcon";
 import { RoosterPage } from "./features/rooster/RoosterPage";
@@ -57,7 +58,8 @@ const NAV: NavItem[] = [
     // Volunteers only hand in receipts; beheer also approves and pays.
     asVolunteer: { label: "Kosten indienen", description: "Maak een foto van je bon, dien hem in en volg de status." }
   },
-  { path: "/pakbonnen", label: "Pakbonnen", description: "Per order een pakbon om te printen en bij de doos te leggen.", roles: ["beheer", "inpakker"], hidden: true }
+  { path: "/pakbonnen", label: "Pakbonnen", description: "Per order een pakbon om te printen en bij de doos te leggen.", roles: ["beheer", "inpakker"], hidden: true },
+  { path: "/printstation", label: "Printstation", description: "Laat dit openstaan op de laptop met de DYMO.", roles: ["beheer", "inpakker"], hidden: true }
 ];
 
 /** Pages without login; a logged-in visitor can open them too. */
@@ -215,6 +217,9 @@ function App() {
         break;
       case "/vrijwilligers":
         page = <VolunteersPage state={state} session={session} run={run} />;
+        break;
+      case "/printstation":
+        page = <PrintStationPage state={state} session={session} run={run} launched={route.params.get("station") === "1"} />;
         break;
       case "/pakbonnen":
         page = <PackingSlipsPage state={state} date={route.params.get("datum")} />;

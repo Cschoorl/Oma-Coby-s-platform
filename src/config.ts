@@ -234,7 +234,8 @@ export const CONTACT_EMAIL = "planning@omacobysoliebollenbar.nl";
 export const MAX_PER_DOOS = 50;
 
 /**
- * Label roll in the DYMO LabelWriter 450: 99014 shipping labels, 54 × 101 mm, printed landscape.
+ * Label roll in the DYMO LabelWriter 450: 99014 shipping labels, 54 × 101 mm. The label reads
+ * landscape; it prints on a portrait page because the roll feeds short edge first (see printLabels).
  * Change both numbers when another roll goes in (e.g. 99019: 59 × 190 mm).
  */
 export const LABEL_SIZE = { name: "DYMO 99014", widthMm: 101, heightMm: 54 };

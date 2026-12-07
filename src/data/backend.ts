@@ -274,6 +274,8 @@ export interface Backend {
   payCost(session: Session, id: string, paid: boolean, date: string): Promise<void>;
   /** After the action: removes names, contact details and IBANs. */
   anonymize(session: Session, confirm: string): Promise<AnonymizeResult>;
+  /** Beheer switches a signup off (signed up twice, dropped out) or on again; the row stays in the Sheet. */
+  setVolunteerActive(session: Session, id: string, volunteer: string, active: boolean): Promise<SavedVersion | void>;
   /** Prices and days for the public order form (#/bestellen). */
   getBusinessInfo(): Promise<BusinessInfo>;
   /** Public: saves the request, mails a copy and returns the order number ("Z26-0001"). */
@@ -466,12 +468,15 @@ function createAppsScriptBackend(url: string): Backend {
         bakeShares: rest.bakeShares ?? [],
         bakeApprovals: rest.bakeApprovals ?? [],
         bakery: rest.bakery ?? { phone: "", email: "" },
+        // Only beheer gets them, and only from a script that knows them (see DashboardState.loginCodes).
+        loginCodes: rest.loginCodes,
         // Undefined while the live script has no printstation yet (see DashboardState.printJobs).
         printJobs: rest.printJobs,
         printStation: rest.printStation ?? null,
         meta: Object.fromEntries(Object.entries(rest.meta ?? {}).map(([k, m]) => [k, { ...emptyMeta, ...m }])),
         // A single day comes back from the Sheet as a date and an event name with a comma in two halves: make them whole.
         volunteers: (rest.volunteers ?? []).map(repairVolunteer),
+        volunteersOff: (rest.volunteersOff ?? []).map(repairVolunteer),
         orders: mapSheetRowsToOrders(rows).filter((order) => order.deliveryDate)
       };
     },
@@ -584,6 +589,9 @@ function createAppsScriptBackend(url: string): Backend {
     async anonymize(session, confirm) {
       return call<AnonymizeResult>("anonymize", withSession(session, { confirm }));
     },
+    async setVolunteerActive(session, id, volunteer, active) {
+      return call<SavedVersion>("setVolunteerActive", withSession(session, { id, volunteer, active }));
+    },
     async getBusinessInfo() {
       // An older script without businessInfo: the form still works with the defaults from config.ts.
       try {
@@ -680,6 +688,8 @@ function helperView(state: DashboardState): DashboardState {
     bakeShares: [],
     bakery: { phone: "", email: "" },
     printJobs: [],
+    volunteersOff: [],
+    loginCodes: undefined,
     printStation: null
   };
 }
@@ -1021,7 +1031,9 @@ function createDemoBackend(notice?: string): Backend {
         packing: store.packing,
         ...bakedView(store),
         routes: store.routes,
-        volunteers: admin ? store.volunteers : store.volunteers.map((v) => ({ ...v, phone: "", email: "", remark: "", address: "" })),
+        // A signup beheer switched off is in no planning; beheer sees it in its own list to switch it back on.
+        volunteers: store.volunteers.filter((v) => v.active !== false).map((v) => (admin ? v : { ...v, phone: "", email: "", remark: "", address: "" })),
+        volunteersOff: admin ? store.volunteers.filter((v) => v.active === false) : [],
         costs: admin
           ? store.costs
           : store.costs
@@ -1043,6 +1055,8 @@ function createDemoBackend(notice?: string): Backend {
         packNotes: store.packNotes ?? {},
         bakeShares: store.bakeShares ?? [],
         bakery: { phone: "", email: "" },
+        // Like the script: the codes of the other roles only for beheer.
+        loginCodes: admin ? { inpakker: DEMO_CODES.inpakker, bezorger: DEMO_CODES.bezorger } : undefined,
         // Older saved demo data has no error field yet.
         printJobs: (store.printJobs ?? []).map((j) => ({ ...j, error: j.error ?? "" })),
         printStation: store.printStation ?? null
@@ -1474,6 +1488,15 @@ function createDemoBackend(notice?: string): Backend {
         store.routes[info.key] = info;
       });
       return info;
+    },
+    async setVolunteerActive(session, id, volunteer, active) {
+      await delay(150);
+      if (session.role !== "beheer") throw new Error("Alleen beheer kan een aanmelding uit- of aanzetten.");
+      mutate((store) => {
+        const v = store.volunteers.find((x) => x.id === id);
+        if (!v || v.name !== volunteer) throw new Error("De lijst is intussen veranderd. Ververs de pagina en probeer het opnieuw.");
+        v.active = active;
+      });
     },
     async registerVolunteer(signup) {
       await delay(300);

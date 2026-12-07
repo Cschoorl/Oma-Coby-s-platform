@@ -89,6 +89,8 @@ const CONFIG = {
   VOLUNTEERS_FROM: 'planning@omacobysoliebollenbar.nl',
   /** De aanmeldpagina; de link "Mijn aanmelding wijzigen" in de bevestiging wijst hierheen. Instelling: vrijwilligers_link. */
   VOLUNTEERS_SIGNUP_URL: 'https://cschoorl.github.io/Oma-Coby-s-platform/#/aanmelden',
+  /** Het platform zelf, voor de inlogregels onder de WhatsApp-berichten in de roostermail. Instelling: platform_link. */
+  PLATFORM_URL: 'https://cschoorl.github.io/Oma-Coby-s-platform/',
   /**
    * Dagelijkse roostermail aan de planner: wie er binnenkort een dienst heeft, met telefoonnummer en een klaargezet
    * WhatsApp-bericht. Alles is te overschrijven in het tabblad Instellingen:
@@ -96,6 +98,9 @@ const CONFIG = {
    *   rooster_mail_afzender      afzender; moet in Gmail onder "Verzenden als" staan, anders gaat hij vanaf het account zelf
    *   rooster_mail_dagen_vooraf  hoeveel dagen voor de dienst (1 = de dag ervoor, 0 = op de dag zelf)
    *   rooster_app_bericht        het WhatsApp-bericht, met {voornaam}, {wanneer}, {dag} en {diensten}
+   *   platform_link              de link in de inlogregels onder het bericht (standaard CONFIG.PLATFORM_URL)
+   * Onder elk bericht staan de inlogregels: de link, "Naam: je eigen voor- en achternaam" en de code van de
+   * rol (CODE_INPAKKER bij inpakken, CODE_BEZORGER bij bezorgen), zodat niemand ernaar hoeft te vragen.
    * De mail gaat alleen uit als de trigger is gezet: voer `installeer` één keer opnieuw uit.
    */
   ROSTER_MAIL: {
@@ -229,7 +234,9 @@ const CONFIG = {
     flexible: ['mag ingedeeld worden waar nodig'],
     maxShifts: ['maximaal aantal dagen', 'hoe vaak maximaal'],
     driving: ['rijbewijs'],
-    reminder: ['herinnering 24 uur van tevoren']
+    reminder: ['herinnering 24 uur van tevoren'],
+    // "nee": beheer zette de aanmelding uit (dubbel aangemeld, afgehaakt). Leeg of "ja" = doet mee.
+    active: ['actief']
   }
 };
 
@@ -253,7 +260,8 @@ const EXTRA_VOLUNTEER_HEADERS = {
   driving: 'Rijbewijs',
   reminder: 'Herinnering 24 uur van tevoren',
   token: 'Wijzigcode',
-  changedAt: 'Gewijzigd op'
+  changedAt: 'Gewijzigd op',
+  active: 'Actief'
 };
 
 /** How the planning answers read in the sheet, and back. */
@@ -372,6 +380,7 @@ const PERMISSIONS = {
   reviewCost: ['beheer'],
   payCost: ['beheer'],
   anonymize: ['beheer'],
+  setVolunteerActive: ['beheer'],
   businessInfo: ['public'],
   partypot: ['public'],
   submitBusinessOrder: ['public'],
@@ -481,6 +490,14 @@ function roleForCode_(code) {
   return null;
 }
 
+/**
+ * De codes waarmee inpakkers en bezorgers inloggen, voor de inlogregels onder de WhatsApp-berichten
+ * (Mark, 7 december). Alleen beheer krijgt ze (viewFor_): de bezorgerscode geeft toegang tot klantadressen.
+ */
+function loginCodes_() {
+  return { inpakker: String(prop_('CODE_INPAKKER') || ''), bezorger: String(prop_('CODE_BEZORGER') || '') };
+}
+
 const HANDLERS = {
   login: function (body) {
     const role = roleForCode_(body.code);
@@ -536,6 +553,12 @@ const HANDLERS = {
       const result = anonymize_();
       bump_();
       return result;
+    });
+  },
+  setVolunteerActive: function (body) {
+    return withLock_(function () {
+      setVolunteerActive_(String(body.id || ''), String(body.volunteer || ''), !!body.active);
+      return bump_();
     });
   },
   claim: function (body) {
@@ -1096,7 +1119,10 @@ function buildFullState_() {
   readTab_('delivery').forEach(function (r) {
     if (r.afgeleverd_door) state.delivery[r.order_id] = { deliveredBy: String(r.afgeleverd_door), deliveredAt: String(r.afgeleverd_op || '') };
   });
-  state.volunteers = readVolunteers_();
+  const everyone = readVolunteers_(true);
+  state.volunteers = everyone.filter(function (v) { return v.active; });
+  // Signups beheer switched off (signed up twice, dropped out): in no planning, only in the list to switch back on.
+  state.volunteersOff = everyone.filter(function (v) { return !v.active; });
 
   const settings = {};
   readTab_('settings').forEach(function (r) { settings[r.sleutel] = r.waarde; });
@@ -1180,6 +1206,7 @@ function viewFor_(full, role, name) {
     volunteers: isAdmin ? full.volunteers : full.volunteers.map(function (v) {
       return Object.assign({}, v, { phone: '', email: '', remark: '', address: '' });
     }),
+    volunteersOff: isAdmin ? full.volunteersOff : [],
     // Beheer sees every declaration; a volunteer only their own, with the IBAN masked.
     costs: full.costs.filter(function (c) {
       return isAdmin || (lower && c.createdBy.toLowerCase() === lower);
@@ -1189,6 +1216,8 @@ function viewFor_(full, role, name) {
     history: isAdmin ? full.history : [],
     business: isAdmin ? full.business : [],
     wallOfFame: isAdmin ? full.wallOfFame : [],
+    // The codes of the other roles, for the login lines under the WhatsApp messages: beheer only.
+    loginCodes: isAdmin ? loginCodes_() : undefined,
     // Everyone sees what changed (packers need it), contact details only for beheer.
     changes: isAdmin ? full.changes : (full.changes || []).map(function (c) {
       return PRIVATE_LOG_FIELDS.indexOf(c.field) === -1 ? c : Object.assign({}, c, { from: '', to: '' });
@@ -1375,13 +1404,39 @@ function volunteerIndex_(headers) {
   return index;
 }
 
-function readVolunteers_() {
+/** The signups that count; with `all`, also the ones beheer switched off (kolom Actief = nee). */
+function readVolunteers_(all) {
   const values = volunteerSheet_().getDataRange().getValues();
   if (values.length < 2) return [];
   const index = volunteerIndex_(values[0]);
   return values.slice(1).map(function (row, i) {
     return volunteerFromRow_(row, index, i + 2);
-  }).filter(function (v) { return v.name; });
+  }).filter(function (v) { return v.name && (all || v.active); });
+}
+
+/**
+ * Beheer zet een aanmelding uit (dubbel aangemeld, toch niet beschikbaar; Raquel, 7 december) of weer aan:
+ * kolom `Actief` in het tabblad van de aanmeldingen wordt "nee" of "ja". De rij blijft staan, dus de
+ * wijzigcode en de mails blijven werken. De kolom komt er de eerste keer vanzelf achteraan bij. De naam
+ * moet nog kloppen met de rij: is de lijst intussen veranderd (rij verwijderd of gesorteerd), dan gebeurt er niets.
+ */
+function setVolunteerActive_(id, name, active) {
+  const at = Number(String(id).replace(/^rij-/, ''));
+  const sheet = volunteerSheet_();
+  if (!(at >= 2) || at > sheet.getLastRow()) throw new Error('Deze aanmelding staat niet (meer) in de Sheet. Ververs de pagina.');
+  let headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0];
+  let index = volunteerIndex_(headers);
+  if (index.active === undefined) {
+    sheet.getRange(1, headers.length + 1).setValue(EXTRA_VOLUNTEER_HEADERS.active);
+    headers = headers.concat([EXTRA_VOLUNTEER_HEADERS.active]);
+    index = volunteerIndex_(headers);
+  }
+  const row = sheet.getRange(at, 1, 1, headers.length).getValues()[0];
+  const found = index.name === undefined ? '' : String(row[index.name] || '').trim();
+  if (found.toLowerCase() !== String(name || '').trim().toLowerCase()) {
+    throw new Error('De lijst is intussen veranderd (rij ' + at + ' is nu ' + (found || 'leeg') + '). Ververs de pagina en probeer het opnieuw.');
+  }
+  sheet.getRange(at, index.active + 1).setValue(active ? 'ja' : 'nee');
 }
 
 /** One row of the volunteer tab as the dashboard reads it (never the wijzigcode). */
@@ -1410,7 +1465,9 @@ function volunteerFromRow_(row, index, rowNumber) {
     roles: roles,
     cargoBike: truthy_(cell(row, 'cargoBike')),
     remark: cell(row, 'remark'),
-    planning: readPlanning_(cell(row, 'mode'), cell(row, 'flexible'), cell(row, 'maxShifts'), cell(row, 'reminder'), cell(row, 'driving'))
+    planning: readPlanning_(cell(row, 'mode'), cell(row, 'flexible'), cell(row, 'maxShifts'), cell(row, 'reminder'), cell(row, 'driving')),
+    // Kolom Actief: "nee" (of "uit") is uitgezet door beheer; leeg, "ja" of geen kolom = doet mee.
+    active: ['nee', 'uit', 'false'].indexOf(cell(row, 'active').toLowerCase()) === -1
   };
 }
 
@@ -4477,6 +4534,25 @@ function rosterShiftText_(shift) {
   return VOLUNTEER_ROLE_NAMES[shift.role].toLowerCase() + time;
 }
 
+/**
+ * De inlogregels onder een bericht (Mark, 7 december): de link, de naam om mee in te loggen en de code van de
+ * rol. Dezelfde regels als loginLines in src/lib/loginText.ts. Leeg zonder inpak- of bezorgdienst, of zonder `login`.
+ */
+function rosterLoginText_(shifts, login) {
+  if (!login) return '';
+  const roles = [];
+  if (shifts.some(function (s) { return s.role === 'inpakken'; })) roles.push('inpakker');
+  if (shifts.some(function (s) { return s.role === 'autokoerier'; })) roles.push('bezorger');
+  if (!roles.length) return '';
+  const names = { inpakker: 'inpakkerscode', bezorger: 'bezorgerscode' };
+  const tasks = { inpakker: 'inpakken', bezorger: 'bezorgen' };
+  const codeOf = function (r) { return (login.codes && login.codes[r]) || 'de ' + names[r]; };
+  const lines = ['Inloggen op het platform: ' + login.link, 'Naam: je eigen voor- en achternaam'];
+  if (roles.length === 1) lines.push('Code: ' + codeOf(roles[0]));
+  else roles.forEach(function (r) { lines.push('Code voor ' + tasks[r] + ': ' + codeOf(r)); });
+  return lines.join('\n');
+}
+
 /** The tasks as the rooster calls them. */
 const ROSTER_MAIL_TASKS = { inpakken: 'Inpakken', fietskoerier: 'Fietskoerier', autokoerier: 'Bezorgen', oliebollenbar: 'Oliebollenbar' };
 
@@ -4487,9 +4563,10 @@ function rosterWhen_(daysAhead) {
 
 /**
  * Everything the mail shows for one day: per person their shifts, phone and the message to send.
- * Pure (no Sheet), so it can be previewed: `shifts` as readRoster_ gives them, `volunteers` as readVolunteers_.
+ * Pure (no Sheet), so it can be previewed: `shifts` as readRoster_ gives them, `volunteers` as readVolunteers_,
+ * `login` the link and codes for the login lines ({ link, codes: { inpakker, bezorger } }; null = no login lines).
  */
-function rosterMailData_(date, daysAhead, shifts, volunteers, template) {
+function rosterMailData_(date, daysAhead, shifts, volunteers, template, login) {
   const day = weekdayLabel_(date);
   const when = rosterWhen_(daysAhead);
   const phones = {};
@@ -4522,11 +4599,14 @@ function rosterMailData_(date, daysAhead, shifts, volunteers, template) {
       else joined.push({ role: s.role, location: s.location, start: s.start, end: s.end });
     });
     const list = joined.map(rosterShiftText_).join(' en ');
-    const message = String(template || CONFIG.ROSTER_MAIL.message)
+    const text = String(template || CONFIG.ROSTER_MAIL.message)
       .replace(/\{voornaam\}/g, volunteerFirstName_(p.name))
       .replace(/\{wanneer\}/g, when)
       .replace(/\{dag\}/g, day)
       .replace(/\{diensten\}/g, list.charAt(0).toUpperCase() + list.slice(1));
+    // Onder het bericht de inlogregels (link, naam, code van de rol), zoals het platform ze ook meestuurt.
+    const loginText = rosterLoginText_(joined, login);
+    const message = loginText ? text + '\n\n' + loginText : text;
     return {
       name: p.name,
       phone: phone,
@@ -4720,7 +4800,8 @@ function sendRosterMail_(force) {
   const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
   if (!force && prop_('ROSTER_MAIL_SENT') === today) return 'Geen roostermail: die van vandaag is al verstuurd.';
   const date = shiftDay_(today, daysAhead);
-  const d = rosterMailData_(date, daysAhead, readRoster_(), readVolunteers_(), String(settings.rooster_app_bericht || '').trim());
+  const login = { link: String(settings.platform_link || CONFIG.PLATFORM_URL).trim(), codes: loginCodes_() };
+  const d = rosterMailData_(date, daysAhead, readRoster_(), readVolunteers_(), String(settings.rooster_app_bericht || '').trim(), login);
   if (d.people.length === 0) return 'Geen roostermail: op ' + d.day + ' staat er niemand op het rooster.';
   const sender = String(settings.rooster_mail_afzender || settings.vrijwilligers_afzender || CONFIG.ROSTER_MAIL.from).trim();
   const from = sendMailFrom_({ to: to, name: CONFIG.MAIL_SENDER_NAME, subject: rosterMailSubject_(d), body: rosterMailText_(d), htmlBody: rosterMailHtml_(d) }, sender);

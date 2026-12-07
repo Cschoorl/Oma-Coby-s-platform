@@ -209,11 +209,12 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
         routes: Object.values(state.routes).filter((r) => r.date === date && nameKey(r.courier) === nameKey(name)),
         courierLink: appLink(`/bezorger?naam=${encodeURIComponent(name)}&datum=${date}`),
         orders: d?.orders ?? 0,
-        pieces: d?.pieces ?? 0
+        pieces: d?.pieces ?? 0,
+        codes: state.loginCodes
       });
       return toMessage(name, message, "Je dienst bij Oma Coby's Oliebollenbar");
     },
-    notice: (name, shifts) => toMessage(name, noticeText(name, shifts), "Je staat ingepland bij Oma Coby's Oliebollenbar"),
+    notice: (name, shifts) => toMessage(name, noticeText(name, shifts, state.loginCodes), "Je staat ingepland bij Oma Coby's Oliebollenbar"),
     status: statusOf,
     mark: (shifts, change) => {
       for (const { by: _by, at: _at, ...shift } of shifts) {

@@ -156,6 +156,10 @@ Er komen vijf kolommen bij. Apps Script zet ze achteraan zodra ze voor het eerst
 | Rijbewijs | Rijbewijs en auto / Rijbewijs, geen auto (alleen bezorgers) |
 | Herinnering 24 uur van tevoren | WhatsApp / Mail / Nee |
 
+Een zesde kolom, **Actief**, komt erbij zodra beheer voor het eerst een aanmelding uitzet (Vrijwilligers → naam →
+*Aanmelding uitzetten*, bijvoorbeeld bij een dubbele aanmelding; Raquel, 7 december): `nee` is uitgezet, leeg of `ja`
+doet mee. De rij blijft staan en is in het platform onder *Uitgezet* weer aan te zetten.
+
 In de demo-modus komt alles in de lokale demo-opslag terecht. Op *Vrijwilligers* zie je de antwoorden als labels per persoon.
 
 ## Mails na een aanmelding

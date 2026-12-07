@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import { backend, type AnonymizeResult, type Session } from "../../data/backend";
-import type { DashboardState, VolunteerRole } from "../../types/dashboard";
+import type { DashboardState, Volunteer, VolunteerRole } from "../../types/dashboard";
 import { ACTIVE_ROLES, volunteerRoleLabel } from "../../types/dashboard";
-import { Card, CopyButton, EmptyState, Icon, Notice, SectionTitle, Segmented, StatStrip, dangerButton, fieldLabel, ghostButton, inputClass } from "../../components/ui";
+import { Card, CopyButton, EmptyState, Icon, Notice, SectionTitle, Segmented, StatStrip, dangerButton, fieldLabel, formatDayLabel, ghostButton, inputClass, secondaryButton, toast } from "../../components/ui";
 import { Drawer } from "../../components/Drawer";
+import { firstName } from "../../components/Avatar";
 import { appLink } from "../../lib/router";
+import { patches } from "../../lib/patches";
+import type { Patch } from "../../lib/useDashboard";
 import { shiftsOf } from "../rooster/roster";
 import { dayTasks, daysOf, planningDays } from "./availability";
 import { AvailabilityMatrix, DayRoster, PersonDetails, PersonHeader, TaskLegend, shortRole } from "./PlanningViews";
@@ -15,7 +18,7 @@ type Sort = "naam" | "dagen";
 interface VolunteersPageProps {
   state: DashboardState;
   session: Session;
-  run: (change: () => Promise<unknown>) => Promise<void>;
+  run: (change: () => Promise<unknown>, patch?: Patch) => Promise<void>;
 }
 
 /**
@@ -28,6 +31,24 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
   const [sort, setSort] = useState<Sort>("naam");
   const [person, setPerson] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const off = state.volunteersOff ?? [];
+
+  /** Signed up twice, or dropped out: the signup goes off (or on again). The row stays in the Sheet. */
+  async function setActive(v: Volunteer, active: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await run(() => backend.setVolunteerActive(session, v.id, v.name, active), patches.volunteerActive(v.id, active));
+      setPerson(null);
+      toast(active ? `${v.name} doet weer mee.` : `${v.name} staat uit. Weer aanzetten kan onderaan bij Uitgezet.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Opslaan mislukt.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const days = useMemo(() => planningDays(state.volunteers), [state.volunteers]);
   // Only the tasks of this season: the fietskoerier is gone, also for answers from an earlier form.
@@ -117,6 +138,9 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
         </div>
       </Card>
 
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {off.length > 0 ? <OffCard list={off} busy={busy} onBack={(v) => void setActive(v, true)} /> : null}
+
       <PrivacyCard session={session} run={run} />
 
       {openPerson ? (
@@ -130,6 +154,7 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
               setDay(d);
             }}
           />
+          <SwitchOff v={openPerson} busy={busy} onSwitch={() => void setActive(openPerson, false)} />
         </Drawer>
       ) : null}
       {openDay ? (
@@ -146,6 +171,58 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
         </Drawer>
       ) : null}
     </div>
+  );
+}
+
+/** "aangemeld 1 okt" from the Sheet's time stamp ("2026-10-01 10:00:00"); nothing without one. */
+function signedUpOn(v: Volunteer): string {
+  return v.createdAt ? `aangemeld ${formatDayLabel(v.createdAt.slice(0, 10))}` : "";
+}
+
+/** Signed up twice, or dropped out (Raquel, 7 december): beheer switches the signup off from the person's drawer. */
+function SwitchOff({ v, busy, onSwitch }: { v: Volunteer; busy: boolean; onSwitch: () => void }) {
+  const days = daysOf(v).length;
+  return (
+    <div className="mt-5 border-t border-lijn pt-4">
+      <p className="text-sm text-krent">
+        Dubbel aangemeld of toch niet beschikbaar? Uitzetten haalt {firstName(v.name)} uit Vrijwilligers, het Rooster, Routes en de roostermail. De aanmelding blijft
+        in de Sheet staan en is onderaan deze pagina bij <b>Uitgezet</b> weer aan te zetten. Diensten die al op het Rooster staan, blijven staan.
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Deze aanmelding: {days} {days === 1 ? "dag" : "dagen"}.
+      </p>
+      <button type="button" className={`${dangerButton} mt-3`} disabled={busy} onClick={onSwitch}>
+        Aanmelding uitzetten
+      </button>
+    </div>
+  );
+}
+
+/** The signups beheer switched off, each with the button to switch it on again. */
+function OffCard({ list, busy, onBack }: { list: Volunteer[]; busy: boolean; onBack: (v: Volunteer) => void }) {
+  return (
+    <Card>
+      <SectionTitle title={`Uitgezet (${list.length})`} subtitle="Aanmeldingen die beheer heeft uitgezet: dubbel aangemeld of toch niet beschikbaar. Ze tellen nergens mee, maar staan nog in de Sheet." />
+      <ul className="mt-3 divide-y divide-lijn text-sm">
+        {list.map((v) => {
+          const days = daysOf(v).length;
+          return (
+            <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="min-w-0">
+                <b className="text-krent">{v.name}</b>
+                <span className="text-muted">
+                  {v.city ? ` · ${v.city}` : ""} · {days} {days === 1 ? "dag" : "dagen"}
+                  {signedUpOn(v) ? ` · ${signedUpOn(v)}` : ""}
+                </span>
+              </span>
+              <button type="button" className={secondaryButton} disabled={busy} onClick={() => onBack(v)}>
+                Weer aanzetten
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 

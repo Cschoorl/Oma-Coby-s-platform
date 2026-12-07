@@ -120,6 +120,8 @@ export interface Volunteer {
   remark: string;
   /** From the step-by-step signup; empty for rows from the old Google Form. */
   planning?: SignupPlanning;
+  /** False: beheer switched this signup off (signed up twice, dropped out). Only the demo store keeps it on the row. */
+  active?: boolean;
 }
 
 /** How someone signed up: with a task in mind, a day in mind, or "put me where you need me". */
@@ -303,6 +305,11 @@ export interface DashboardState {
   routes: Record<string, RouteInfo>;
   /** Everyone gets names and availability; phone, e-mail and remarks only for beheer. */
   volunteers: Volunteer[];
+  /**
+   * Signups beheer switched off (signed up twice, dropped out): in the Sheet, in no planning. Only beheer
+   * gets them; missing from an older script.
+   */
+  volunteersOff?: Volunteer[];
   /** Beheer gets all costs; others only their own (IBAN masked). */
   costs: CostEntry[];
   history: HistoryRow[];
@@ -330,12 +337,23 @@ export interface DashboardState {
   /** Where the counts go (Instellingen: bakkerij_whatsapp, bakkerij_email); empty = choose when sharing. */
   bakery: { phone: string; email: string };
   /**
+   * The codes inpakkers and bezorgers log in with, for the login lines under the WhatsApp messages
+   * (Routes, Rooster). Only beheer gets them; missing while the live script does not send them yet.
+   */
+  loginCodes?: LoginCodes;
+  /**
    * Labels sent to the printstation (the laptop with the DYMO), the latest first. Missing when the
    * Apps Script does not know the printstation yet: then the platform only prints on the device itself.
    */
   printJobs?: PrintJob[];
   /** The laptop that prints the labels: who switched it on, which device, and its last sign of life. Null when none is on. */
   printStation?: PrintStation | null;
+}
+
+/** The access codes per role, as beheer gets them (see DashboardState.loginCodes). */
+export interface LoginCodes {
+  inpakker: string;
+  bezorger: string;
 }
 
 /** A request to print the box labels of one order on the printstation. */

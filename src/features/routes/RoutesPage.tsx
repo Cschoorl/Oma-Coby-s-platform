@@ -7,6 +7,7 @@ import { Avatar } from "../../components/Avatar";
 import { mapsRouteUrlForOrders, stopAddress } from "../../utils/orderUtils";
 import { appLink } from "../../lib/router";
 import { courierCandidates, courierRuns, couriersOn, defaultStart, deliveryOrders, findVolunteer, onRoster, rosterCouriers, formatTravelTime, homeAddress, isBikeRoute, isRouteStale, orderPart, orderedStops, runRoute, signedUpOn, toMinutes, whatsappNumber } from "./routeUtils";
+import { loginLines } from "../../lib/loginText";
 import { PLANNING } from "../../config";
 import { AutoPlanCard } from "./AutoPlanCard";
 import { deadline, earlierStart, isEarly, lateBy, specialsOf, type SpecialReason } from "./specials";
@@ -301,7 +302,10 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
               `Alle adressen, aantallen en opmerkingen: ${link}`,
               mapsUrl ? `Route in Google Maps: ${mapsUrl}` : "",
               "",
-              "Inloggen met de bezorgerscode. Succes en bedankt!"
+              // Link, name and bezorgerscode, so the courier can log in without asking (Mark, 7 december).
+              ...loginLines(["bezorger"], state.loginCodes),
+              "",
+              "Succes en bedankt!"
             ]
               .filter((line, i, all) => line !== "" || all[i - 1] !== "")
               .join("\n");

@@ -477,7 +477,8 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
 
   return (
     <article
-      className={`relative grid gap-3 rounded-kaart p-4 transition ${
+      // minmax(0, 1fr) and min-w-0: on a phone the card stays as wide as the screen, also with the room for the sticker.
+      className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-kaart p-4 transition ${
         done ? "bg-transparent" : mine ? "bg-gouwe-50 shadow-zacht ring-1 ring-gouwe/70" : "bg-papier shadow-zacht"
       }`}
     >

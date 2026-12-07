@@ -276,6 +276,8 @@ export interface Backend {
   anonymize(session: Session, confirm: string): Promise<AnonymizeResult>;
   /** Beheer switches a signup off (signed up twice, dropped out) or on again; the row stays in the Sheet. */
   setVolunteerActive(session: Session, id: string, volunteer: string, active: boolean): Promise<SavedVersion | void>;
+  /** The wijzigcode of a signup, so beheer can change it in the signup form (#/aanmelden?wijzig=…). */
+  volunteerEditToken(session: Session, id: string, volunteer: string): Promise<string>;
   /** Prices and days for the public order form (#/bestellen). */
   getBusinessInfo(): Promise<BusinessInfo>;
   /** Public: saves the request, mails a copy and returns the order number ("Z26-0001"). */
@@ -591,6 +593,10 @@ function createAppsScriptBackend(url: string): Backend {
     },
     async setVolunteerActive(session, id, volunteer, active) {
       return call<SavedVersion>("setVolunteerActive", withSession(session, { id, volunteer, active }));
+    },
+    async volunteerEditToken(session, id, volunteer) {
+      const data = await call<{ token: string }>("volunteerEditToken", withSession(session, { id, volunteer }));
+      return data.token;
     },
     async getBusinessInfo() {
       // An older script without businessInfo: the form still works with the defaults from config.ts.
@@ -1497,6 +1503,20 @@ function createDemoBackend(notice?: string): Backend {
         if (!v || v.name !== volunteer) throw new Error("De lijst is intussen veranderd. Ververs de pagina en probeer het opnieuw.");
         v.active = active;
       });
+    },
+    async volunteerEditToken(session, id, volunteer) {
+      await delay(150);
+      if (session.role !== "beheer") throw new Error("Alleen beheer kan een aanmelding aanpassen.");
+      const store = readStore();
+      const v = store.volunteers.find((x) => x.id === id);
+      if (!v || v.name !== volunteer) throw new Error("De lijst is intussen veranderd. Ververs de pagina en probeer het opnieuw.");
+      const known = Object.entries(store.signupTokens ?? {}).find(([, vid]) => vid === id)?.[0];
+      if (known) return known;
+      const token = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      mutate((s) => {
+        s.signupTokens = { ...s.signupTokens, [token]: id };
+      });
+      return token;
     },
     async registerVolunteer(signup) {
       await delay(300);

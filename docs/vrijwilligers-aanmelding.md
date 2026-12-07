@@ -58,9 +58,12 @@ Formulierreacties 1. De bevestigingsmail heeft een persoonlijke link: `…/#/aan
   blijft staan; de kolom *Gewijzigd op* krijgt de tijd van de wijziging.
 - Daarna krijgt de vrijwilliger een mail "Je wijziging is binnen" (weer met de link) en planning@ een mail "Gewijzigd:
   …" met wat het nu is en wat het was.
-- De code staat alleen in de mail aan de vrijwilliger, nooit in de melding aan planning@ of in het dashboard. Het
-  adres van de link komt uit de instellingen (`vrijwilligers_link`, anders `CONFIG.VOLUNTEERS_SIGNUP_URL`), nooit uit
-  wat het formulier meestuurt.
+- De code staat alleen in de mail aan de vrijwilliger, nooit in de melding aan planning@. Het adres van de link komt
+  uit de instellingen (`vrijwilligers_link`, anders `CONFIG.VOLUNTEERS_SIGNUP_URL`), nooit uit wat het formulier meestuurt.
+- **Beheer kan een aanmelding aanpassen** (sinds 7 december; Raquel: iemand koos inpakken maar bedoelde bezorgen): op
+  Vrijwilligers → naam → *Aanmelding aanpassen*. Het script geeft beheer de wijzigcode van die rij (`volunteerEditToken`,
+  alleen beheer; een rij zonder code krijgt er een) en het platform opent hetzelfde formulier, ingevuld. Opslaan werkt
+  als een eigen wijziging: dezelfde rij, dezelfde mails. Bovenin staat *Terug naar Vrijwilligers*.
 - Een onbekende of oude link geeft "Deze link werkt niet (meer)" met een knop om opnieuw aan te melden.
 - **Telefoonnummers:** Sheets maakte van "0612345678" een getal zonder 0. Het script zet de telefooncel nu eerst
   op tekst, en leest een oud nummer zonder 0 (9 cijfers die met 6 beginnen) weer als 06…; zo werken WhatsApp en het

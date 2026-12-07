@@ -381,6 +381,7 @@ const PERMISSIONS = {
   payCost: ['beheer'],
   anonymize: ['beheer'],
   setVolunteerActive: ['beheer'],
+  volunteerEditToken: ['beheer'],
   businessInfo: ['public'],
   partypot: ['public'],
   submitBusinessOrder: ['public'],
@@ -559,6 +560,11 @@ const HANDLERS = {
     return withLock_(function () {
       setVolunteerActive_(String(body.id || ''), String(body.volunteer || ''), !!body.active);
       return bump_();
+    });
+  },
+  volunteerEditToken: function (body) {
+    return withLock_(function () {
+      return { token: volunteerEditToken_(String(body.id || ''), String(body.volunteer || '')) };
     });
   },
   claim: function (body) {
@@ -1415,28 +1421,58 @@ function readVolunteers_(all) {
 }
 
 /**
- * Beheer zet een aanmelding uit (dubbel aangemeld, toch niet beschikbaar; Raquel, 7 december) of weer aan:
- * kolom `Actief` in het tabblad van de aanmeldingen wordt "nee" of "ja". De rij blijft staan, dus de
- * wijzigcode en de mails blijven werken. De kolom komt er de eerste keer vanzelf achteraan bij. De naam
- * moet nog kloppen met de rij: is de lijst intussen veranderd (rij verwijderd of gesorteerd), dan gebeurt er niets.
+ * De rij van de aanmelding waar beheer op wijst ('rij-12' plus de naam zoals het platform die toont). De naam moet
+ * nog kloppen met de rij: is de lijst intussen gesorteerd of een rij verwijderd, dan weigert dit in plaats van de
+ * verkeerde rij te raken. Geeft { at, sheet, headers, index, row }.
  */
-function setVolunteerActive_(id, name, active) {
+function volunteerRow_(id, name) {
   const at = Number(String(id).replace(/^rij-/, ''));
   const sheet = volunteerSheet_();
   if (!(at >= 2) || at > sheet.getLastRow()) throw new Error('Deze aanmelding staat niet (meer) in de Sheet. Ververs de pagina.');
-  let headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0];
-  let index = volunteerIndex_(headers);
-  if (index.active === undefined) {
-    sheet.getRange(1, headers.length + 1).setValue(EXTRA_VOLUNTEER_HEADERS.active);
-    headers = headers.concat([EXTRA_VOLUNTEER_HEADERS.active]);
-    index = volunteerIndex_(headers);
-  }
+  const headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0];
+  const index = volunteerIndex_(headers);
   const row = sheet.getRange(at, 1, 1, headers.length).getValues()[0];
   const found = index.name === undefined ? '' : String(row[index.name] || '').trim();
   if (found.toLowerCase() !== String(name || '').trim().toLowerCase()) {
     throw new Error('De lijst is intussen veranderd (rij ' + at + ' is nu ' + (found || 'leeg') + '). Ververs de pagina en probeer het opnieuw.');
   }
-  sheet.getRange(at, index.active + 1).setValue(active ? 'ja' : 'nee');
+  return { at: at, sheet: sheet, headers: headers, index: index, row: row };
+}
+
+/** De kolom (1-based) van `field` uit EXTRA_VOLUNTEER_HEADERS; ontbreekt hij, dan komt hij achteraan bij. */
+function volunteerColumn_(r, field) {
+  if (r.index[field] === undefined) {
+    r.sheet.getRange(1, r.headers.length + 1).setValue(EXTRA_VOLUNTEER_HEADERS[field]);
+    r.headers = r.headers.concat([EXTRA_VOLUNTEER_HEADERS[field]]);
+    r.index = volunteerIndex_(r.headers);
+  }
+  return r.index[field] + 1;
+}
+
+/**
+ * Beheer zet een aanmelding uit (dubbel aangemeld, toch niet beschikbaar; Raquel, 7 december) of weer aan:
+ * kolom `Actief` in het tabblad van de aanmeldingen wordt "nee" of "ja". De rij blijft staan, dus de
+ * wijzigcode en de mails blijven werken. De kolom komt er de eerste keer vanzelf achteraan bij.
+ */
+function setVolunteerActive_(id, name, active) {
+  const r = volunteerRow_(id, name);
+  r.sheet.getRange(r.at, volunteerColumn_(r, 'active')).setValue(active ? 'ja' : 'nee');
+}
+
+/**
+ * De wijzigcode van een aanmelding, zodat beheer hem kan aanpassen via Vrijwilligers → naam → "Aanmelding
+ * aanpassen": hetzelfde formulier als "Mijn aanmelding wijzigen" (Raquel, 7 december: iemand koos inpakken maar
+ * bedoelde bezorgen). Een rij zonder code (het oude formulier, vóór 29 november) krijgt er hier een.
+ */
+function volunteerEditToken_(id, name) {
+  const r = volunteerRow_(id, name);
+  const col = volunteerColumn_(r, 'token');
+  let token = String(r.row[col - 1] || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(token)) {
+    token = Utilities.getUuid().replace(/-/g, '');
+    r.sheet.getRange(r.at, col).setValue(token);
+  }
+  return token;
 }
 
 /** One row of the volunteer tab as the dashboard reads it (never the wijzigcode). */

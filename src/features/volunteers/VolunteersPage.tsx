@@ -5,7 +5,7 @@ import { ACTIVE_ROLES, volunteerRoleLabel } from "../../types/dashboard";
 import { Card, CopyButton, EmptyState, Icon, Notice, SectionTitle, Segmented, StatStrip, dangerButton, fieldLabel, formatDayLabel, ghostButton, inputClass, secondaryButton, toast } from "../../components/ui";
 import { Drawer } from "../../components/Drawer";
 import { firstName } from "../../components/Avatar";
-import { appLink } from "../../lib/router";
+import { appLink, navigate } from "../../lib/router";
 import { patches } from "../../lib/patches";
 import type { Patch } from "../../lib/useDashboard";
 import { shiftsOf } from "../rooster/roster";
@@ -34,6 +34,20 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = state.volunteersOff ?? [];
+
+  /** Wrong task or days: the signup opens in the signup form, filled in as it is, for beheer to change. */
+  async function editSignup(v: Volunteer) {
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await backend.volunteerEditToken(session, v.id, v.name);
+      navigate(`/aanmelden?wijzig=${encodeURIComponent(token)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Openen mislukt.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Signed up twice, or dropped out: the signup goes off (or on again). The row stays in the Sheet. */
   async function setActive(v: Volunteer, active: boolean) {
@@ -154,7 +168,7 @@ export function VolunteersPage({ state, session, run }: VolunteersPageProps) {
               setDay(d);
             }}
           />
-          <SwitchOff v={openPerson} busy={busy} onSwitch={() => void setActive(openPerson, false)} />
+          <PersonActions v={openPerson} busy={busy} onEdit={() => void editSignup(openPerson)} onSwitch={() => void setActive(openPerson, false)} />
         </Drawer>
       ) : null}
       {openDay ? (
@@ -179,21 +193,36 @@ function signedUpOn(v: Volunteer): string {
   return v.createdAt ? `aangemeld ${formatDayLabel(v.createdAt.slice(0, 10))}` : "";
 }
 
-/** Signed up twice, or dropped out (Raquel, 7 december): beheer switches the signup off from the person's drawer. */
-function SwitchOff({ v, busy, onSwitch }: { v: Volunteer; busy: boolean; onSwitch: () => void }) {
+/**
+ * What beheer can do with one signup (Raquel, 7 december): change it (wrong task or days; the signup form opens
+ * filled in, the volunteer gets the usual "je wijziging is binnen" mail) or switch it off (signed up twice, dropped out).
+ */
+function PersonActions({ v, busy, onEdit, onSwitch }: { v: Volunteer; busy: boolean; onEdit: () => void; onSwitch: () => void }) {
   const days = daysOf(v).length;
+  const first = firstName(v.name);
   return (
-    <div className="mt-5 border-t border-lijn pt-4">
-      <p className="text-sm text-krent">
-        Dubbel aangemeld of toch niet beschikbaar? Uitzetten haalt {firstName(v.name)} uit Vrijwilligers, het Rooster, Routes en de roostermail. De aanmelding blijft
-        in de Sheet staan en is onderaan deze pagina bij <b>Uitgezet</b> weer aan te zetten. Diensten die al op het Rooster staan, blijven staan.
-      </p>
-      <p className="mt-1 text-xs text-muted">
-        Deze aanmelding: {days} {days === 1 ? "dag" : "dagen"}.
-      </p>
-      <button type="button" className={`${dangerButton} mt-3`} disabled={busy} onClick={onSwitch}>
-        Aanmelding uitzetten
-      </button>
+    <div className="mt-5 grid gap-4 border-t border-lijn pt-4">
+      <div>
+        <p className="text-sm text-krent">
+          Verkeerde taak of dagen? <b>Aanmelding aanpassen</b> opent de aanmelding zoals {first} die invulde; je wijzigt wat nodig is en slaat op. {first} krijgt
+          daarna dezelfde mail als bij een eigen wijziging.
+        </p>
+        <button type="button" className={`${secondaryButton} mt-3`} disabled={busy} onClick={onEdit}>
+          Aanmelding aanpassen
+        </button>
+      </div>
+      <div>
+        <p className="text-sm text-krent">
+          Dubbel aangemeld of toch niet beschikbaar? Uitzetten haalt {first} uit Vrijwilligers, het Rooster, Routes en de roostermail. De aanmelding blijft in de
+          Sheet staan en is onderaan deze pagina bij <b>Uitgezet</b> weer aan te zetten. Diensten die al op het Rooster staan, blijven staan.
+        </p>
+        <p className="mt-1 text-xs text-muted">
+          Deze aanmelding: {days} {days === 1 ? "dag" : "dagen"}.
+        </p>
+        <button type="button" className={`${dangerButton} mt-3`} disabled={busy} onClick={onSwitch}>
+          Aanmelding uitzetten
+        </button>
+      </div>
     </div>
   );
 }

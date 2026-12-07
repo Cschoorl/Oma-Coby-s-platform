@@ -114,6 +114,10 @@ in dezelfde kolommen en hetzelfde formaat als het formulier ("Vrijdag 18 decembe
   met `nee`. De rij blijft staan (de wijzigcode blijft werken), maar telt nergens meer mee: niet in Vrijwilligers, het
   Rooster, Routes, de roostermail of de aantallen op de aanmeldpagina. Beheer ziet zo'n rij onder *Uitgezet* en kan hem
   weer aanzetten (`ja`). In de Sheet zelf `nee` typen in die kolom werkt ook.
+- Beheer kan een aanmelding ook **aanpassen** (Vrijwilligers → naam → *Aanmelding aanpassen*; actie `volunteerEditToken`,
+  alleen beheer): het script geeft de wijzigcode van die rij terug (een rij van het oude formulier krijgt er dan een) en het
+  platform opent `#/aanmelden?wijzig=…`, hetzelfde formulier als "Mijn aanmelding wijzigen". Opslaan gaat via `updateVolunteer`,
+  dus de vrijwilliger krijgt de mail "Je wijziging is binnen" en planning@ de melding met wat het was.
 
 Het Google Formulier blijft gewoon werken; je kunt het naast de aanmeldpagina gebruiken of de aanmeldpagina
 in de plaats ervan delen.

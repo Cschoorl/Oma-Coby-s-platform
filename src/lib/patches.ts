@@ -25,6 +25,11 @@ export const patches = {
     packing(orderId, () => ({ [part]: done, ...(part !== "totaal" && !done ? { totaal: false } : {}) })),
   complete: (orderId: string, name: string) => packing(orderId, () => ({ packedBy: name, packedAt: stamp() })),
   reopen: (orderId: string, name: string) => packing(orderId, () => ({ packedBy: "", packedAt: "", claimedBy: name, claimedAt: stamp() })),
+  /** Labels on their way to the printstation; the id "nieuw…" is never printed from (the station waits for the Sheet). */
+  printRequest: (orderId: string, boxes: { met: number; zonder: number }, name: string) => (s: DashboardState): DashboardState => ({
+    ...s,
+    printJobs: [{ id: `nieuw-${Date.now()}`, orderId, ...boxes, by: name, at: stamp(), printedAt: "", printedBy: "" }, ...(s.printJobs ?? [])]
+  }),
   packNote: (itemId: string, name: string, done: boolean) => (s: DashboardState): DashboardState => {
     const packNotes = { ...(s.packNotes ?? {}) };
     if (done) packNotes[itemId] = { by: name, at: stamp() };

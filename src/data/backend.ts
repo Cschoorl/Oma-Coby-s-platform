@@ -6,6 +6,7 @@ import type {
   CostEntry,
   BakeShare,
   PackNoteDone,
+  PrintJob,
   PopupSales,
   CostStatus,
   DeliveryState,
@@ -239,6 +240,10 @@ export interface Backend {
   setPopupSales(session: Session, orderId: string, sales: { withRaisins: number; withoutRaisins: number; amount: number | null }): Promise<SavedVersion | void>;
   /** Inpakken › Opmerkingen: tick an item off as processed (or open it again). */
   setPackNoteDone(session: Session, itemId: string, orderId: string, done: boolean): Promise<SavedVersion | void>;
+  /** Send the box labels of an order to the printstation. */
+  requestLabels(session: Session, orderId: string, boxes: { met: number; zonder: number }): Promise<SavedVersion | void>;
+  /** The printstation takes these jobs; only the ones nobody took yet come back, so two stations never print twice. */
+  claimPrintJobs(session: Session, ids: string[]): Promise<{ claimed: string[]; version?: number }>;
   /** Beheer › Bakkerij: save that the counts of a day were shared, and how. */
   logBakeShare(session: Session, share: { date: string; withRaisins: number; withoutRaisins: number; channel: BakeShare["channel"]; note?: string }): Promise<SavedVersion | void>;
   /** Several assignments in one go (automatic planning). */
@@ -451,6 +456,8 @@ function createAppsScriptBackend(url: string): Backend {
         bakeShares: rest.bakeShares ?? [],
         bakeApprovals: rest.bakeApprovals ?? [],
         bakery: rest.bakery ?? { phone: "", email: "" },
+        // Undefined while the live script has no printstation yet (see DashboardState.printJobs).
+        printJobs: rest.printJobs,
         meta: Object.fromEntries(Object.entries(rest.meta ?? {}).map(([k, m]) => [k, { ...emptyMeta, ...m }])),
         // A single day comes back from the Sheet as a date and an event name with a comma in two halves: make them whole.
         volunteers: (rest.volunteers ?? []).map(repairVolunteer),
@@ -511,6 +518,13 @@ function createAppsScriptBackend(url: string): Backend {
     },
     async setPackNoteDone(session, itemId, orderId, done) {
       return call<SavedVersion>("setPackNoteDone", withSession(session, { itemId, orderId, done }));
+    },
+    async requestLabels(session, orderId, boxes) {
+      return call<SavedVersion>("requestLabels", withSession(session, { orderId, ...boxes }));
+    },
+    async claimPrintJobs(session, ids) {
+      const result = await call<{ claimed?: string[]; version?: number }>("claimPrintJobs", withSession(session, { ids }));
+      return { claimed: result.claimed ?? [], version: result.version };
     },
     async logBakeShare(session, share) {
       return call<SavedVersion>("logBakeShare", withSession(session, share));
@@ -671,6 +685,7 @@ interface DemoStore {
   packNotes: Record<string, PackNoteDone>;
   bakeShares: BakeShare[];
   bakeApprovals: BakeApproval[];
+  printJobs?: PrintJob[];
   /** When the old demo baked counts were moved into the approvals. */
   bakedMigrated?: boolean;
   /** Orders and pop-up stock added on the platform (demo). */
@@ -973,7 +988,8 @@ function createDemoBackend(notice?: string): Backend {
         // Older saved demo data has no packNotes yet.
         packNotes: store.packNotes ?? {},
         bakeShares: store.bakeShares ?? [],
-        bakery: { phone: "", email: "" }
+        bakery: { phone: "", email: "" },
+        printJobs: store.printJobs ?? []
       };
     },
     async claim(session, orderId) {
@@ -1234,6 +1250,28 @@ function createDemoBackend(notice?: string): Backend {
         const entry: BakeShare = { id: `B${Date.now().toString(36)}`, ...share, total: share.withRaisins + share.withoutRaisins, by: session.name, at: nowStamp() };
         store.bakeShares = [entry, ...(store.bakeShares ?? [])];
       });
+    },
+    async requestLabels(session, orderId, boxes) {
+      await delay(150);
+      if (boxes.met + boxes.zonder < 1) throw new Error("Kies minstens één doos.");
+      mutate((store) => {
+        const job: PrintJob = { id: `P${Date.now().toString(36)}`, orderId, met: boxes.met, zonder: boxes.zonder, by: session.name, at: nowStamp(), printedAt: "", printedBy: "" };
+        store.printJobs = [job, ...(store.printJobs ?? [])].slice(0, 60);
+      });
+    },
+    async claimPrintJobs(session, ids) {
+      await delay(150);
+      const claimed: string[] = [];
+      mutate((store) => {
+        for (const job of store.printJobs ?? []) {
+          if (ids.includes(job.id) && !job.printedAt) {
+            job.printedAt = nowStamp();
+            job.printedBy = session.name;
+            claimed.push(job.id);
+          }
+        }
+      });
+      return { claimed };
     },
     async setPackNoteDone(session, itemId, orderId, done) {
       await delay(150);

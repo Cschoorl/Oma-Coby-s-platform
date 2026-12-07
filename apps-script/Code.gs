@@ -320,7 +320,9 @@ const TABS = {
   bakeApprovals: ['Bakkerij goedkeuringen', ['id', 'leverdatum', 'met', 'zonder', 'totaal', 'benodigd_met', 'benodigd_zonder', 'soort', 'toelichting', 'door', 'goedgekeurd_op']],
   bakeShares: ['Bakkerij doorgegeven', ['id', 'leverdatum', 'met', 'zonder', 'totaal', 'kanaal', 'door', 'verzonden_op', 'opmerking']],
   // Beheer › Rooster: one row per planned shift, with the final times. This is the planning sheet.
-  roster: ['Rooster', ['id', 'datum', 'weekdag', 'taak', 'dagdeel', 'begintijd', 'eindtijd', 'vrijwilliger', 'locatie', 'opmerking', 'ingepland_door', 'bijgewerkt_op']]
+  roster: ['Rooster', ['id', 'datum', 'weekdag', 'taak', 'dagdeel', 'begintijd', 'eindtijd', 'vrijwilliger', 'locatie', 'opmerking', 'ingepland_door', 'bijgewerkt_op']],
+  // Inpakken › Printstation: labels die een telefoon naar de laptop met de DYMO stuurt. geprint_op leeg = wacht nog.
+  printJobs: ['Printopdrachten', ['id', 'order_id', 'met_dozen', 'zonder_dozen', 'aangevraagd_door', 'aangevraagd_op', 'geprint_op', 'geprint_door']]
 };
 
 const PERMISSIONS = {
@@ -339,6 +341,8 @@ const PERMISSIONS = {
   createOrder: ['beheer'],
   setPopupSales: ['beheer'],
   setPackNoteDone: ['beheer', 'inpakker'],
+  requestLabels: ['beheer', 'inpakker'],
+  claimPrintJobs: ['beheer', 'inpakker'],
   logBakeShare: ['beheer'],
   saveConfirmation: ['beheer'],
   sendConfirmation: ['beheer'],
@@ -1011,6 +1015,7 @@ function buildFullState_() {
     popupSales: {},
     packNotes: {},
     bakeShares: [],
+    printJobs: [],
     bakeApprovals: [],
     bakery: { phone: '', email: '' }
   };
@@ -1090,6 +1095,15 @@ function buildFullState_() {
     return {
       id: String(r.id), date: isoDate_(r.leverdatum) || String(r.leverdatum), withRaisins: num_(r.met), withoutRaisins: num_(r.zonder),
       total: num_(r.totaal), channel: String(r.kanaal || ''), by: String(r.door || ''), at: String(r.verzonden_op || ''), note: String(r.opmerking || '')
+    };
+  }).reverse();
+
+  // Printstation: the latest 60 jobs, newest first (printed ones too, so a phone sees "geprint").
+  state.printJobs = readTab_('printJobs').filter(function (r) { return r.id && r.order_id; }).slice(-60).map(function (r) {
+    return {
+      id: String(r.id), orderId: String(r.order_id), met: num_(r.met_dozen), zonder: num_(r.zonder_dozen),
+      by: String(r.aangevraagd_door || ''), at: String(r.aangevraagd_op || ''),
+      printedAt: String(r.geprint_op || ''), printedBy: String(r.geprint_door || '')
     };
   }).reverse();
 
@@ -1748,6 +1762,7 @@ function anonymize_() {
   clearRows_(sheet_('changelog'));
   blank('popupSales', ['bijgewerkt_door']);
   blank('packNotes', ['verwerkt_door']);
+  blank('printJobs', ['aangevraagd_door', 'geprint_door']);
   blank('bakeShares', ['door']);
   blank('bakeApprovals', ['door']);
 
@@ -3546,6 +3561,55 @@ Object.assign(HANDLERS, {
         ? { order_id: String(body.orderId || ''), verwerkt_door: name, verwerkt_op: now_() }
         : { order_id: String(body.orderId || ''), verwerkt_door: '', verwerkt_op: '' });
       return bump_();
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Inpakken › Printstation. Een inpakker drukt op de telefoon op Afronden of "Naar de DYMO": dat wordt
+// een regel in Printopdrachten. De laptop met de DYMO heeft de pagina Printstation open, ziet de regel
+// bij de volgende verversing, neemt hem (claimPrintJobs) en print. Alleen wat nog niemand nam komt
+// terug, zodat twee laptops nooit hetzelfde label printen.
+
+Object.assign(HANDLERS, {
+  requestLabels: function (body) {
+    const name = requireName_(body.name);
+    const orderId = String(body.orderId || '').trim();
+    const boxes = function (v) { return Math.max(0, Math.min(99, Math.floor(num_(v)))); };
+    const met = boxes(body.met);
+    const zonder = boxes(body.zonder);
+    if (met + zonder < 1) throw new Error('Kies minstens één doos.');
+    if (!findOrder_(orderId)) throw new Error('Order niet gevonden.');
+    return withLock_(function () {
+      const id = 'P' + Date.now().toString(36);
+      sheet_('printJobs').appendRow([id, orderId, met, zonder, name, now_(), '', '']);
+      return bump_();
+    });
+  },
+  claimPrintJobs: function (body) {
+    const name = requireName_(body.name);
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map(String);
+    if (ids.length === 0) return { claimed: [] };
+    return withLock_(function () {
+      const sheet = sheet_('printJobs');
+      const values = sheet.getDataRange().getValues();
+      const headers = values[0].map(String);
+      const at = headers.indexOf('geprint_op');
+      const by = headers.indexOf('geprint_door');
+      const stamp = now_();
+      const claimed = [];
+      for (let i = 1; i < values.length; i++) {
+        const id = keyOf_(values[i][0]);
+        if (ids.indexOf(id) !== -1 && !values[i][at]) {
+          sheet.getRange(i + 1, at + 1).setValue(stamp);
+          sheet.getRange(i + 1, by + 1).setValue(name);
+          claimed.push(id);
+        }
+      }
+      if (claimed.length === 0) return { claimed: [] };
+      const out = bump_();
+      out.claimed = claimed;
+      return out;
     });
   }
 });

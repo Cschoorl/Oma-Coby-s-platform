@@ -35,7 +35,7 @@ import { formatChangeTime } from "../../lib/orderChanges";
 import { effectiveCourier, effectiveNote } from "../../utils/orderUtils";
 import { minBoxes } from "../../utils/boxes";
 import { byRoute, labelsFor, loadAutoPrint, printLabels } from "./labels";
-import { LabelPanel, boxPlan } from "./LabelPanel";
+import { LabelPanel, boxPlan, type StationLink } from "./LabelPanel";
 import { PackingNotes } from "./PackingNotes";
 import { PackDeadlines } from "./PackDeadlines";
 import { openPackNotes } from "../../lib/packNotes";
@@ -310,6 +310,11 @@ export function PackingPage({ state, session, run }: PackingPageProps) {
               <Icon name="print" />
               Labels ({dayLabels})
             </button>
+            {state.printJobs ? (
+              <a className={ghostButton} href={appLink("/printstation")} target="_blank" rel="noreferrer" title="Open dit op de laptop met de DYMO">
+                Printstation
+              </a>
+            ) : null}
           </div>
         </div>
 
@@ -390,6 +395,13 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
   const isBusy = busy?.startsWith(order.id) ?? false;
   const flyers = /^ja/i.test(order.flyers ?? "");
   const labelCount = minBoxes(order.withRaisins) + minBoxes(order.withoutRaisins);
+  // With a printstation (laptop with the DYMO) the labels go there; otherwise they print on this device.
+  const station: StationLink | undefined = state.printJobs
+    ? {
+        job: state.printJobs.find((j) => j.orderId === order.id),
+        send: (boxes) => void onAct(`${order.id}-labels`, () => backend.requestLabels(session, order.id, boxes), patches.printRequest(order.id, boxes, session.name))
+      }
+    : undefined;
 
   const parts: Array<{ part: PackingPart; label: string; count: number }> = [
     { part: "met", label: "Met", count: order.withRaisins },
@@ -412,8 +424,12 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
     setJustDone(true);
     onLabels(true);
     toast(`Ingepakt! ${oudjesLine(pieces)}`);
-    if (loadAutoPrint()) void printLabels(labelsFor(state, order));
-    if (!(await onAct(`${order.id}-complete`, () => backend.complete(session, order.id), patches.complete(order.id, session.name)))) setJustDone(false);
+    if (!station && loadAutoPrint()) void printLabels(labelsFor(state, order));
+    if (!(await onAct(`${order.id}-complete`, () => backend.complete(session, order.id), patches.complete(order.id, session.name)))) {
+      setJustDone(false);
+      return;
+    }
+    station?.send({ met: minBoxes(order.withRaisins), zonder: minBoxes(order.withoutRaisins) });
   }
 
   return (
@@ -507,11 +523,11 @@ function PackingCard({ state, labelsOpen, onLabels, order, note, courier, packin
               </button>
             </div>
             {labelsOpen ? (
-              <LabelPanel state={state} order={order} onClose={() => onLabels(false)} />
+              <LabelPanel state={state} order={order} station={station} onClose={() => onLabels(false)} />
             ) : (
               <button type="button" className={`${secondaryButton} w-full sm:w-auto sm:justify-self-start`} onClick={() => onLabels(true)}>
                 <Icon name="print" />
-                Labels printen · {labelCount}
+                {station?.job?.printedAt ? `✓ Geprint · opnieuw` : station?.job ? "Labels gaan naar de DYMO…" : `Labels printen · ${labelCount}`}
               </button>
             )}
           </div>

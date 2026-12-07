@@ -1,19 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { Patch } from "../../lib/useDashboard";
+import { patches } from "../../lib/patches";
 import type { DashboardState, PrintJob } from "../../types/dashboard";
-import { Icon, Notice, cardClass, fieldLabel, secondaryButton, chipButton, toast } from "../../components/ui";
+import { Icon, Notice, cardClass, chipButton, fieldLabel, secondaryButton, toast } from "../../components/ui";
 import { StationSetup } from "./StationSetup";
 import { labelsFor, printLabels, type LabelData } from "./labels";
+import { HEARTBEAT_MS, deviceName, isStationDevice, jobStatus, saveStationDevice, timeOf } from "./station";
 
 /*
  * The printstation: the laptop with the DYMO on USB keeps this page open. Packers press Afronden or
  * "Naar de DYMO" on their phone; the job goes into the Sheet, this page sees it within a few seconds,
  * takes it (so a second station never prints it twice) and prints it. In Chrome started with
- * --kiosk-printing and the DYMO as default printer, that happens without a print dialog.
+ * --kiosk-printing and the DYMO as default printer, that happens without a print dialog. While it is
+ * on, the station says so every minute (heartbeat), so the phones can tell whether labels will come out.
  */
 
-/** Jobs older than this when the station opens are not printed by themselves: they wait for a click. */
+/** Jobs older than this when the station is switched on are not printed by themselves: they wait for a click. */
 const CATCH_UP_MINUTES = 30;
 
 function stampOf(d: Date): string {
@@ -21,72 +24,112 @@ function stampOf(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-const time = (stamp: string) => stamp.slice(11, 16);
 const labelWord = (n: number) => `${n} ${n === 1 ? "label" : "labels"}`;
 
 interface PrintStationPageProps {
   state: DashboardState;
   session: Session;
   run: (change: () => Promise<unknown>, patch?: Patch) => Promise<void>;
-  /** Opened through the start file (?station=1): this laptop is set up, so print straight away. */
+  /** Opened through the start file (?station=1): this laptop is set up, so switch on straight away. */
   launched: boolean;
 }
 
 export function PrintStationPage({ state, session, run, launched }: PrintStationPageProps) {
-  // Not opened through the start file: first the steps to set the laptop up, and no printing by itself.
-  const [setup, setSetup] = useState(!launched);
-  const [since] = useState(() => stampOf(new Date(Date.now() - CATCH_UP_MINUTES * 60_000)));
+  // On: through the start file, or switched on here earlier. Remembered per device, so a restart keeps it on.
+  const [on, setOn] = useState(() => launched || isStationDevice());
+  const [showSetup, setShowSetup] = useState(false);
+  const [since, setSince] = useState(() => stampOf(new Date(Date.now() - CATCH_UP_MINUTES * 60_000)));
   const [error, setError] = useState("");
   const [printing, setPrinting] = useState(false);
   const busy = useRef(false);
   const jobs = state.printJobs;
   const orders = useMemo(() => new Map(state.orders.map((o) => [o.id, o])), [state.orders]);
 
+  useEffect(() => {
+    if (launched) saveStationDevice(true);
+  }, [launched]);
+
   const labelsOf = (job: PrintJob): LabelData[] => {
     const order = orders.get(job.orderId);
     return order ? labelsFor(state, order, { met: job.met, zonder: job.zonder }) : [];
   };
 
-  // Jobs from the Sheet (not the ones still on their way from this device), new enough to print by themselves.
-  const due = (jobs ?? []).filter((j) => !j.printedAt && !j.id.startsWith("nieuw") && j.at >= since);
-  const left = (jobs ?? []).filter((j) => !j.printedAt && !j.id.startsWith("nieuw") && j.at < since);
-  const printed = (jobs ?? []).filter((j) => j.printedAt).slice(0, 12);
+  // Jobs from the Sheet (not the ones still on their way from this device): waiting, failed and printed.
+  const fromSheet = (jobs ?? []).filter((j) => !j.id.startsWith("nieuw"));
+  const waiting = fromSheet.filter((j) => jobStatus(j) === "wacht");
+  const due = waiting.filter((j) => j.at >= since);
+  const left = waiting.filter((j) => j.at < since);
+  const failed = fromSheet.filter((j) => jobStatus(j) === "mislukt").slice(0, 10);
+  const printed = fromSheet.filter((j) => jobStatus(j) === "gedaan").slice(0, 20);
   const dueKey = due.map((j) => j.id).join(",");
+  const lastPrinted = printed.map((j) => j.printedAt).sort().pop() ?? "";
 
+  /** Takes these jobs from the queue and prints them; a failure is written back so the phones see it. */
   async function take(list: PrintJob[]) {
     if (busy.current || list.length === 0) return;
     busy.current = true;
     setPrinting(true);
     setError("");
+    let claimed: string[] = [];
     try {
-      let claimed: string[] = [];
       await run(async () => {
-        claimed = (
-          await backend.claimPrintJobs(
-            session,
-            list.map((j) => j.id)
-          )
-        ).claimed;
+        claimed = (await backend.claimPrintJobs(session, list.map((j) => j.id))).claimed;
       });
-      const labels = list.filter((j) => claimed.includes(j.id)).flatMap(labelsOf);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "De wachtrij ophalen lukte niet.");
+      busy.current = false;
+      setPrinting(false);
+      return;
+    }
+    const mine = list.filter((j) => claimed.includes(j.id));
+    try {
+      const labels = mine.flatMap(labelsOf);
       // All waiting jobs in one go: one print job for the DYMO, and Chrome allows only a few prints in a row without a click.
       if (labels.length) await printLabels(labels);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Printen lukte niet.");
+      const message = err instanceof Error ? err.message : "Printen lukte niet.";
+      setError(`Printen lukte niet: ${message}`);
+      // The phones then see "mislukt" with the reason, and can send the labels again.
+      void run(() => backend.setPrintError(session, mine.map((j) => j.id), message)).catch(() => undefined);
     } finally {
       busy.current = false;
       setPrinting(false);
     }
   }
 
+  /** Prints a failed job again, here; when that works, the phone sees it as printed. */
+  async function retry(job: PrintJob) {
+    setError("");
+    try {
+      await printLabels(labelsOf(job));
+      await run(() => backend.setPrintError(session, [job.id], ""));
+    } catch (err) {
+      setError(`Printen lukte niet: ${err instanceof Error ? err.message : "onbekende fout"}`);
+    }
+  }
+
+  // New jobs: print them as soon as they arrive.
   useEffect(() => {
-    if (!setup && dueKey) void take(due);
+    if (on && dueKey) void take(due);
     // dueKey stands for `due`; the rest only changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dueKey, setup]);
+  }, [dueKey, on]);
+
+  // Heartbeat: say every minute that this station is on. Not while the window is hidden, because then
+  // the page does not refresh either (see useDashboard), so nothing would be printed.
+  useEffect(() => {
+    if (!on) return;
+    const beat = () => run(() => backend.stationHeartbeat(session, deviceName())).catch(() => undefined);
+    void beat();
+    const id = window.setInterval(() => {
+      if (!document.hidden) void beat();
+    }, HEARTBEAT_MS);
+    return () => window.clearInterval(id);
+  }, [on, run, session]);
 
   // Keep the screen on: a laptop that dims and sleeps stops listening.
   useEffect(() => {
+    if (!on) return;
     let lock: { release: () => Promise<void> } | null = null;
     const ask = async () => {
       try {
@@ -111,7 +154,21 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
       document.removeEventListener("visibilitychange", onShow);
       void lock?.release().catch(() => undefined);
     };
-  }, []);
+  }, [on]);
+
+  function switchOn() {
+    saveStationDevice(true);
+    setSince(stampOf(new Date(Date.now() - CATCH_UP_MINUTES * 60_000)));
+    setShowSetup(false);
+    setOn(true);
+    toast("Printstation staat aan.");
+  }
+
+  function switchOff() {
+    saveStationDevice(false);
+    setOn(false);
+    run(() => backend.stationOff(session), patches.stationOff()).catch(() => undefined);
+  }
 
   function testLabel() {
     const label: LabelData = {
@@ -131,24 +188,21 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
   }
 
   const waitForScript = jobs ? null : (
-    <Notice tone="info">De printstation werkt zodra het nieuwe Apps Script live staat. Tot die tijd print je op het apparaat zelf, via Labels printen bij een ingepakte order.</Notice>
+    <Notice tone="info">Het printstation werkt zodra het nieuwe Apps Script live staat. Tot die tijd print je op het apparaat zelf, via Labels printen bij een ingepakte order.</Notice>
   );
 
-  if (setup) {
+  if (!on) {
     return (
       <div className="grid gap-4">
         {waitForScript}
-        <StationSetup onSkip={() => setSetup(false)} />
+        <StationSetup onSwitchOn={switchOn} />
       </div>
     );
   }
 
-  if (!jobs) {
-    return <Notice tone="info">De printstation werkt zodra het nieuwe Apps Script live staat. Tot die tijd print je op het apparaat zelf, via Labels printen bij een ingepakte order.</Notice>;
-  }
-
   return (
     <div className="grid gap-4">
+      {waitForScript}
       <section className={`${cardClass} grid gap-3`} aria-live="polite">
         <div className="flex flex-wrap items-center gap-3">
           <p className="mr-auto flex items-center gap-3">
@@ -162,14 +216,28 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
             <Icon name="print" />
             Testlabel
           </button>
-          <button type="button" className={chipButton} onClick={() => setSetup(true)}>
-            Instellen
+          <button type="button" className={chipButton} onClick={() => setShowSetup((s) => !s)}>
+            {showSetup ? "Stappen verbergen" : "Instellen"}
+          </button>
+          <button type="button" className={chipButton} onClick={switchOff}>
+            Zet uit
           </button>
         </div>
-        <p className="text-sm text-oliebol">Wat inpakkers op hun telefoon afronden of naar de DYMO sturen, komt hier vanzelf uit de printer.</p>
+        <p className="text-sm text-oliebol">
+          Wat inpakkers op hun telefoon afronden of naar de DYMO sturen, komt hier vanzelf uit de printer.
+          {lastPrinted ? ` Laatste label om ${timeOf(lastPrinted)}.` : " Nog geen label geprint."}
+        </p>
+        <p className="text-xs text-muted">Laat dit venster in beeld en de laptop aan de stroom. In een tabblad op de achtergrond of met de klep dicht print het niet.</p>
       </section>
 
       {error ? <Notice tone="error">{error}</Notice> : null}
+
+      {due.length > 0 ? (
+        <section className={`${cardClass} grid gap-2`}>
+          <p className={fieldLabel}>Wachtrij</p>
+          <JobList jobs={due} name={(j) => orderName(orders, j)} action="Print" disabled={printing} onAction={(j) => void take([j])} />
+        </section>
+      ) : null}
 
       {left.length > 0 ? (
         <section className={`${cardClass} grid gap-2`}>
@@ -179,7 +247,15 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
               Print ze alle {left.length}
             </button>
           </div>
-          <JobList jobs={left} name={(j) => orderName(orders, j)} onPrint={(j) => void take([j])} disabled={printing} />
+          <p className="text-xs text-muted">Aangevraagd voordat dit printstation aanstond (langer dan {CATCH_UP_MINUTES} minuten geleden). Die print het niet uit zichzelf, zodat er geen stapel oude labels uitrolt.</p>
+          <JobList jobs={left} name={(j) => orderName(orders, j)} action="Print" disabled={printing} onAction={(j) => void take([j])} />
+        </section>
+      ) : null}
+
+      {failed.length > 0 ? (
+        <section className={`${cardClass} grid gap-2`}>
+          <p className={fieldLabel}>Mislukt</p>
+          <JobList jobs={failed} name={(j) => orderName(orders, j)} action="Opnieuw" disabled={printing} onAction={(j) => void retry(j)} />
         </section>
       ) : null}
 
@@ -188,9 +264,11 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
         {printed.length === 0 ? (
           <p className="text-sm text-muted">Nog niets geprint.</p>
         ) : (
-          <JobList jobs={printed} name={(j) => orderName(orders, j)} onPrint={(j) => void printLabels(labelsOf(j))} again />
+          <JobList jobs={printed} name={(j) => orderName(orders, j)} action="Opnieuw" disabled={printing} onAction={(j) => void printLabels(labelsOf(j))} />
         )}
       </section>
+
+      {showSetup ? <StationSetup onSwitchOn={switchOn} compact /> : null}
     </div>
   );
 }
@@ -200,20 +278,29 @@ function orderName(orders: Map<string, { locationName: string; contactPerson: st
   return order ? order.locationName || order.contactPerson : job.orderId;
 }
 
-function JobList({ jobs, name, onPrint, again = false, disabled = false }: { jobs: PrintJob[]; name: (j: PrintJob) => string; onPrint: (j: PrintJob) => void; again?: boolean; disabled?: boolean }) {
+function jobLine(job: PrintJob): string {
+  const base = `${labelWord(job.met + job.zonder)} · ${job.by} om ${timeOf(job.at)}`;
+  switch (jobStatus(job)) {
+    case "gedaan":
+      return `${base} · geprint ${timeOf(job.printedAt)}`;
+    case "mislukt":
+      return `${base} · mislukt: ${job.error}`;
+    default:
+      return `${base} · wacht`;
+  }
+}
+
+function JobList({ jobs, name, action, onAction, disabled = false }: { jobs: PrintJob[]; name: (j: PrintJob) => string; action: string; onAction: (j: PrintJob) => void; disabled?: boolean }) {
   return (
     <ul className="grid">
       {jobs.map((job) => (
         <li key={job.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-lijn-2 py-2 last:border-0">
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold text-krent">{name(job)}</span>
-            <span className="block text-xs text-muted">
-              {labelWord(job.met + job.zonder)} · {job.by} om {time(job.at)}
-              {job.printedAt ? ` · geprint ${time(job.printedAt)}` : ""}
-            </span>
+            <span className="block text-xs text-muted">{jobLine(job)}</span>
           </span>
-          <button type="button" className={chipButton} disabled={disabled} onClick={() => onPrint(job)}>
-            {again ? "Opnieuw" : "Print"}
+          <button type="button" className={chipButton} disabled={disabled} onClick={() => onAction(job)}>
+            {action}
           </button>
         </li>
       ))}

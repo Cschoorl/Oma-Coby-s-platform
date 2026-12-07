@@ -7,6 +7,8 @@ import type {
   BakeShare,
   PackNoteDone,
   PrintJob,
+  PrintRequest,
+  PrintStation,
   PopupSales,
   CostStatus,
   DeliveryState,
@@ -240,10 +242,16 @@ export interface Backend {
   setPopupSales(session: Session, orderId: string, sales: { withRaisins: number; withoutRaisins: number; amount: number | null }): Promise<SavedVersion | void>;
   /** Inpakken › Opmerkingen: tick an item off as processed (or open it again). */
   setPackNoteDone(session: Session, itemId: string, orderId: string, done: boolean): Promise<SavedVersion | void>;
-  /** Send the box labels of an order to the printstation. */
-  requestLabels(session: Session, orderId: string, boxes: { met: number; zonder: number }): Promise<SavedVersion | void>;
+  /** Send the box labels of one or more orders to the printstation (one job per order). */
+  requestLabels(session: Session, items: PrintRequest[]): Promise<SavedVersion | void>;
   /** The printstation takes these jobs; only the ones nobody took yet come back, so two stations never print twice. */
   claimPrintJobs(session: Session, ids: string[]): Promise<{ claimed: string[]; version?: number }>;
+  /** The station could not print these jobs (the error text), or printed them after all (""). */
+  setPrintError(session: Session, ids: string[], error: string): Promise<SavedVersion | void>;
+  /** The station says it is on, every minute; `device` is e.g. "Windows-laptop". */
+  stationHeartbeat(session: Session, device: string): Promise<SavedVersion | void>;
+  /** The station was switched off on purpose. */
+  stationOff(session: Session): Promise<SavedVersion | void>;
   /** Beheer › Bakkerij: save that the counts of a day were shared, and how. */
   logBakeShare(session: Session, share: { date: string; withRaisins: number; withoutRaisins: number; channel: BakeShare["channel"]; note?: string }): Promise<SavedVersion | void>;
   /** Several assignments in one go (automatic planning). */
@@ -458,6 +466,7 @@ function createAppsScriptBackend(url: string): Backend {
         bakery: rest.bakery ?? { phone: "", email: "" },
         // Undefined while the live script has no printstation yet (see DashboardState.printJobs).
         printJobs: rest.printJobs,
+        printStation: rest.printStation ?? null,
         meta: Object.fromEntries(Object.entries(rest.meta ?? {}).map(([k, m]) => [k, { ...emptyMeta, ...m }])),
         // A single day comes back from the Sheet as a date and an event name with a comma in two halves: make them whole.
         volunteers: (rest.volunteers ?? []).map(repairVolunteer),
@@ -519,12 +528,21 @@ function createAppsScriptBackend(url: string): Backend {
     async setPackNoteDone(session, itemId, orderId, done) {
       return call<SavedVersion>("setPackNoteDone", withSession(session, { itemId, orderId, done }));
     },
-    async requestLabels(session, orderId, boxes) {
-      return call<SavedVersion>("requestLabels", withSession(session, { orderId, ...boxes }));
+    async requestLabels(session, items) {
+      return call<SavedVersion>("requestLabels", withSession(session, { items }));
     },
     async claimPrintJobs(session, ids) {
       const result = await call<{ claimed?: string[]; version?: number }>("claimPrintJobs", withSession(session, { ids }));
       return { claimed: result.claimed ?? [], version: result.version };
+    },
+    async setPrintError(session, ids, error) {
+      return call<SavedVersion>("setPrintError", withSession(session, { ids, error }));
+    },
+    async stationHeartbeat(session, device) {
+      return call<SavedVersion>("stationHeartbeat", withSession(session, { device }));
+    },
+    async stationOff(session) {
+      return call<SavedVersion>("stationOff", withSession(session));
     },
     async logBakeShare(session, share) {
       return call<SavedVersion>("logBakeShare", withSession(session, share));
@@ -686,6 +704,7 @@ interface DemoStore {
   bakeShares: BakeShare[];
   bakeApprovals: BakeApproval[];
   printJobs?: PrintJob[];
+  printStation?: PrintStation | null;
   /** When the old demo baked counts were moved into the approvals. */
   bakedMigrated?: boolean;
   /** Orders and pop-up stock added on the platform (demo). */
@@ -989,7 +1008,9 @@ function createDemoBackend(notice?: string): Backend {
         packNotes: store.packNotes ?? {},
         bakeShares: store.bakeShares ?? [],
         bakery: { phone: "", email: "" },
-        printJobs: store.printJobs ?? []
+        // Older saved demo data has no error field yet.
+        printJobs: (store.printJobs ?? []).map((j) => ({ ...j, error: j.error ?? "" })),
+        printStation: store.printStation ?? null
       };
     },
     async claim(session, orderId) {
@@ -1251,12 +1272,33 @@ function createDemoBackend(notice?: string): Backend {
         store.bakeShares = [entry, ...(store.bakeShares ?? [])];
       });
     },
-    async requestLabels(session, orderId, boxes) {
+    async requestLabels(session, items) {
       await delay(150);
-      if (boxes.met + boxes.zonder < 1) throw new Error("Kies minstens één doos.");
+      if (items.length === 0) throw new Error("Geen labels om te printen.");
+      if (items.some((item) => item.met + item.zonder < 1)) throw new Error("Kies minstens één doos.");
       mutate((store) => {
-        const job: PrintJob = { id: `P${Date.now().toString(36)}`, orderId, met: boxes.met, zonder: boxes.zonder, by: session.name, at: nowStamp(), printedAt: "", printedBy: "" };
-        store.printJobs = [job, ...(store.printJobs ?? [])].slice(0, 60);
+        const base = Date.now().toString(36);
+        const at = nowStamp();
+        const jobs: PrintJob[] = items.map((item, i) => ({ id: `P${base}${items.length > 1 ? `-${i}` : ""}`, ...item, by: session.name, at, printedAt: "", printedBy: "", error: "" }));
+        store.printJobs = [...jobs, ...(store.printJobs ?? [])].slice(0, 60);
+      });
+    },
+    async setPrintError(_session, ids, error) {
+      await delay(150);
+      mutate((store) => {
+        for (const job of store.printJobs ?? []) if (ids.includes(job.id)) job.error = error;
+      });
+    },
+    async stationHeartbeat(session, device) {
+      await delay(100);
+      mutate((store) => {
+        store.printStation = { name: session.name, device, at: nowStamp() };
+      });
+    },
+    async stationOff() {
+      await delay(100);
+      mutate((store) => {
+        store.printStation = null;
       });
     },
     async claimPrintJobs(session, ids) {

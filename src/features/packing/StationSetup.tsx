@@ -67,8 +67,8 @@ function download(name: string, text: string) {
 
 const guess = (): System => (/Mac/i.test(navigator.platform || navigator.userAgent) ? "mac" : "windows");
 
-/** Step by step, for whoever sets up the laptop with the DYMO. */
-export function StationSetup({ onSkip }: { onSkip: () => void }) {
+/** Step by step, for whoever sets up the laptop with the DYMO. `compact`: shown under a station that is already on. */
+export function StationSetup({ onSwitchOn, compact = false }: { onSwitchOn: () => void; compact?: boolean }) {
   const [system, setSystem] = useState<System>(guess);
   const url = stationUrl();
 
@@ -135,9 +135,14 @@ export function StationSetup({ onSkip }: { onSkip: () => void }) {
           </li>
         ))}
       </ol>
-      <button type="button" className="justify-self-start text-xs font-bold text-oliebol hover:text-krent" onClick={onSkip}>
-        Toch hier printen, met printvenster
-      </button>
+      {compact ? null : (
+        <div className="grid gap-1 border-t border-lijn pt-3">
+          <button type="button" className={`${secondaryButton} justify-self-start`} onClick={onSwitchOn}>
+            Zet dit apparaat aan als printstation
+          </button>
+          <p className="text-xs text-muted">Zonder startbestand opent bij elk label het printvenster van de browser; kies daar de DYMO. Met het startbestand gaat dat vanzelf.</p>
+        </div>
+      )}
     </section>
   );
 }

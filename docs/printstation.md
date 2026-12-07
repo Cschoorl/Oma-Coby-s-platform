@@ -1,0 +1,102 @@
+# Printstation: labels vanaf de telefoon naar de DYMO in de loods
+
+Inpakkers werken op hun telefoon. De DYMO LabelWriter 450 hangt met USB aan één laptop in de loods. Het
+printstation brengt die twee bij elkaar: wat een inpakker op zijn telefoon afrondt of naar de DYMO stuurt,
+rolt op die laptop uit de printer. Het onderzoek dat hieraan voorafging staat in
+[labelprinter-op-afstand-2026-12-07.md](labelprinter-op-afstand-2026-12-07.md) (dit is "Route 2").
+
+## Zo werkt het
+
+1. Een inpakker drukt op zijn telefoon op **Afronden**. Het dashboard zet meteen een printopdracht in de
+   Google Sheet (tabblad *Printopdrachten*), met het aantal dozen MET en ZONDER. In het labelpaneel staat
+   *2 labels gaan naar de DYMO…*. Met **Naar de DYMO** of **Opnieuw naar de DYMO** stuur je ze (nog eens),
+   ook met een ander aantal dozen. **Labels (N)** boven de lijst stuurt alle labels van de leverdag, in
+   routevolgorde, één opdracht per order.
+2. Op de laptop in de loods staat de pagina **Printstation** (`#/printstation`) open en aan. Die ziet de
+   opdracht bij de volgende verversing (het dashboard vraagt elke 3 seconden of er iets nieuw is), neemt
+   hem (zodat een tweede laptop hem nooit ook print) en print alle wachtende labels in één keer.
+3. De telefoon ziet daarna *✓ 2 labels geprint op de DYMO om 14:02*. Lukte het printen niet, dan staat er
+   *! Printen mislukte op het printstation* met de reden, en kun je opnieuw sturen of toch op de telefoon
+   printen.
+4. Het printstation zegt elke minuut dat het aan staat. Op Inpakken staat daarom naast *Printstation*
+   een badge **✓ aan** of **~ uit**. Staat het uit en stuur je toch, dan zegt het paneel *in de wachtrij;
+   ze komen eruit zodra het aan staat*. Zet iemand het station aan, dan print het alles wat in het laatste
+   half uur is aangevraagd; oudere opdrachten blijven liggen onder *Blijven liggen* en print je met één
+   klik, zodat er niet onverwacht een stapel oude labels uitrolt.
+5. Is de laptop zelf het printstation, dan printen de knoppen op Inpakken op die laptop direct, zonder
+   wachtrij (badge *✓ dit apparaat*).
+
+Zonder het nieuwe Apps Script (zie onder) kent het dashboard geen wachtrij en gedraagt alles zich als
+voorheen: printen via het printvenster van het apparaat zelf.
+
+## De laptop klaarzetten
+
+De pagina Printstation laat de stappen zien, voor Windows en voor Mac. In het kort:
+
+1. DYMO Connect for Desktop installeren (gratis, dymo.com) en de DYMO met USB aansluiten. De 450-serie
+   wordt nog ondersteund op Windows 10 en hoger en macOS 14 en hoger. Geen Chromebook, iPad of
+   Windows-laptop met ARM-processor (Snapdragon, "Copilot+ pc"): daar werkt de 450 niet goed.
+2. Het papier op **99014** zetten (54 × 101 mm, liggend).
+3. Het **startbestand** downloaden (Windows: `Printstation Oma Coby.bat`; Mac: één regel voor Terminal
+   die een start-icoon op het bureaublad maakt). Dat bestand maakt de DYMO de standaardprinter en opent de
+   pagina in een eigen Chrome-venster met `--kiosk-printing`: dan print Chrome zonder printvenster.
+4. Inloggen als inpakker en op **Testlabel** drukken.
+5. Laptop aan de stroom, klep open, venster in beeld. In een tabblad op de achtergrond of met de klep
+   dicht ververst de pagina niet en print het dus niet. De pagina vraagt het scherm aan te houden
+   (wake lock), maar de slaapstand van de laptop moet zelf uit.
+
+Zonder startbestand kan het ook: **Zet dit apparaat aan als printstation**. Dan opent bij elk label het
+printvenster van de browser; kies daar de DYMO. Handig om te testen, niet voor een hele inpakdag.
+
+## Wat er in de Sheet en het script bij komt
+
+- Tabblad **Printopdrachten**: `id`, `order_id`, `met_dozen`, `zonder_dozen`, `aangevraagd_door`,
+  `aangevraagd_op`, `geprint_op`, `geprint_door`, `fout`. Leeg `geprint_op` = wacht; `fout` gevuld =
+  mislukt op het station. Het script maakt het tabblad zelf aan.
+- Script-eigenschap `PRINTSTATION`: wie het station aan heeft, welk apparaat en de laatste hartslag.
+  Persoonsgegevens wissen (anonimiseren) maakt ook die leeg.
+- Acties (inpakker en beheer): `requestLabels` (één order of `items` voor meerdere), `claimPrintJobs`,
+  `setPrintError`, `stationHeartbeat`, `stationOff`. Zie `apps-script/README.md`.
+- Het dashboard krijgt `printJobs` (de laatste 60 opdrachten) en `printStation` in de state.
+
+**Live zetten:** de wijziging zit in `apps-script/Code.gs`. Caesar of Max plakt dat bestand in het script
+van de Sheet en maakt een nieuwe versie van de implementatie (zie `apps-script/README.md`). Tot die tijd
+werkt het dashboard gewoon door, zonder wachtrij.
+
+## Waar het zit
+
+| Bestand | Wat erin zit |
+| --- | --- |
+| `src/features/packing/PrintStationPage.tsx` | De pagina: aan/uit, hartslag, wachtrij printen, mislukt, geprint, testlabel |
+| `src/features/packing/StationSetup.tsx` | De stappen en de startbestanden voor Windows en Mac |
+| `src/features/packing/station.ts` | Gedeeld: status van een opdracht, "is dit apparaat het station", "staat het station aan" |
+| `src/features/packing/LabelPanel.tsx`, `PackingPage.tsx` | Knoppen en statusregels op Inpakken |
+| `src/types/dashboard.ts` | `PrintJob`, `PrintRequest`, `PrintStation` |
+| `src/data/backend.ts`, `src/lib/patches.ts` | De aanroepen naar het script en de demo-modus; wat de telefoon meteen laat zien |
+| `apps-script/Code.gs` | Tabblad Printopdrachten en de acties |
+
+## Wat getest is, en wat nog niet
+
+Getest op 7 december 2026 in **demo-modus** (zonder Sheet) in de browser, met één tabblad als
+printstation en een tweede op telefoonbreedte. `window.print` was daarbij vervangen door een stukje
+testcode dat telt wat er geprint zou zijn:
+
+- Afronden op de telefoon → het station print 2 labels binnen een paar seconden → de telefoon ziet *geprint om …*.
+- Printen mislukt op het station → de telefoon ziet de fout → *Opnieuw* op het station maakt het weer goed.
+- *Labels (8)* van een leverdag → 4 opdrachten, in één keer geprint als 8 labels in routevolgorde.
+- Station uit → badge *~ uit*, labels *in de wachtrij* → station aan → ze worden alsnog geprint.
+- Bouw (`npm run build`) zonder fouten.
+
+Nog niet getest, omdat laptop en printer er nog niet zijn:
+
+- **De echte DYMO LabelWriter 450**: pakt de driver het formaat 99014 goed op, staat alles recht, snijdt
+  hij niets af? Eerst het testlabel, dan één order.
+- **Het startbestand** op een echte Windows-laptop en op een Mac: vindt het Chrome of Edge, wordt de DYMO
+  de standaardprinter, print Chrome echt zonder venster? `--kiosk-printing` is een onofficiële optie van
+  Chrome die soms kuren heeft; lukt het niet, dan is de volgende stap printen via DYMO's eigen printdienst
+  (de "nette variant" uit het onderzoek).
+- **Tegen de echte Google Sheet**: het tabblad wordt aangemaakt, de acties en de hartslag. In de Sheet
+  kan de hartslag elke minuut de versie ophogen; alle open dashboards halen dan de stand opnieuw op.
+  Dat is bewust zo (zo zien telefoons binnen 3 seconden of het station aan staat); valt het op, dan kan
+  de hartslag minder vaak.
+- Twee printstations tegelijk (zou goed moeten gaan: wie het eerst neemt, print).

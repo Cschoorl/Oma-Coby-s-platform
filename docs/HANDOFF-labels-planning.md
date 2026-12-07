@@ -47,6 +47,7 @@ Formaat DYMO 99014, 54 × 101 mm, liggend. Alleen zwart op wit voor de thermisch
   - liggend
   - schaal 100% en geen marges
 - Op een vaste inpaktafel kun je Chrome starten met `--kiosk-printing`. Dan print hij zonder venster op de standaardprinter. Dit is niet ingesteld of getest.
+- **Sinds 7 december 2026:** inpakkers op hun telefoon sturen de labels naar het **printstation**, de laptop met de DYMO. Zie [`printstation.md`](printstation.md).
 
 ### Waar het zit
 

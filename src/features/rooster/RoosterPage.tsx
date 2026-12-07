@@ -11,7 +11,7 @@ import { planningDays } from "../volunteers/availability";
 import { PersonDetails, PersonHeader, TaskDot } from "../volunteers/PlanningViews";
 import { DayPlanner } from "./DayPlanner";
 import type { Order } from "../../types/order";
-import { deliveryOrders, isDelivery } from "../routes/routeUtils";
+import { deliveryOrders, isDelivery, onRoster, orderPart } from "../routes/routeUtils";
 import { specialsOf } from "../routes/specials";
 import { effectiveCourier } from "../../utils/orderUtils";
 import type { Drag, LaneDemand, Message, Planner } from "./planner";
@@ -199,6 +199,18 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     },
     demand: laneDemand,
     signedUp: (lane) => persons.filter((v) => canDo(v, lane)).length,
+    couriersFromRoutes: (lane) => {
+      if (lane.role !== "autokoerier") return [];
+      const names: string[] = [];
+      for (const o of deliveryOrders(state, lane.date)) {
+        const courier = effectiveCourier(o, state.meta[o.id]).trim();
+        if (!courier || names.some((n) => nameKey(n) === nameKey(courier))) continue;
+        // An order without a time slot rides along in the morning (demand.ts); a shift without a dagdeel covers the day.
+        if (lane.part && lane.part !== (orderPart(o) || "ochtend")) continue;
+        if (!onRoster(state.roster, lane.date, courier, orderPart(o))) names.push(courier);
+      }
+      return names;
+    },
     briefing: (name, date) => {
       const d = demandByDay.get(date);
       const message = briefingText({

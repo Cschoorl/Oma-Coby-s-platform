@@ -287,6 +287,17 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
           Nog {open} nodig: sleep een naam hierheen.
         </p>
       ) : null}
+      {/* Whoever has deliveries on Routes but no shift here: one click puts them on it (Raquel, 7 december). */}
+      {p.couriersFromRoutes(lane).map((name) => (
+        <p key={name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-dashed border-lijn-2 px-3 py-2 text-xs text-krent">
+          <span>
+            <b>{name}</b> rijdt volgens Routes{lane.part ? ` in de ${lane.part}` : ""}, maar staat hier nog niet.
+          </span>
+          <button type="button" className={textAction} onClick={() => p.assign(name, lane)}>
+            Zet op het rooster
+          </button>
+        </p>
+      ))}
     </section>
   );
 }

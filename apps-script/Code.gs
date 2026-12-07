@@ -271,6 +271,8 @@ function planningKey_(map, text) {
 /*
  * Script-eigenschappen (Projectinstellingen → Script-eigenschappen):
  *   CODE_BEHEER, CODE_INPAKKER, CODE_BEZORGER  — toegangscodes per rol
+ *   CODE_HELPER                                — toegangscode voor wie op een andere manier helpt (evenementen,
+ *                                                techniek): alleen kosten indienen. Leeg = geen helpers
  *   ANTHROPIC_API_KEY                          — voor het uitlezen van bonnen
  *   SHOPIFY_SHOP, SHOPIFY_TOKEN                — voor de stand van de Partypot: de winkel ("…myshopify.com") en een
  *                                                Admin API-token van een eigen app met alleen de rechten read_orders
@@ -287,7 +289,9 @@ const TABS = {
   packing: ['Inpakken', ['order_id', 'geclaimd_door', 'geclaimd_op', 'met_klaar', 'zonder_klaar', 'totaal_klaar', 'ingepakt_door', 'ingepakt_op']],
   baked: ['Gebakken', ['leverdatum', 'met_krenten', 'zonder_krenten', 'bijgewerkt_op']],
   routes: ['Routes', ['sleutel', 'leverdatum', 'bezorger', 'vervoer', 'km', 'minuten', 'volgorde', 'maps_url', 'berekend_op', 'starttijd', 'tijden', 'dagdeel', 'eindpunt', 'maps_url_zonder_eindpunt']],
-  costs: ['Kosten', ['id', 'ingevoerd_op', 'ingevoerd_door', 'datum', 'bedrag', 'leverancier', 'omschrijving', 'foto_url', 'iban', 'status', 'reden', 'beoordeeld_door', 'beoordeeld_op', 'uitbetaald_op']],
+  costs: ['Kosten', ['id', 'ingevoerd_op', 'ingevoerd_door', 'datum', 'bedrag', 'leverancier', 'omschrijving', 'foto_url', 'iban', 'status', 'reden', 'beoordeeld_door', 'beoordeeld_op', 'uitbetaald_op',
+    // Alleen bij een helper: waarmee die helpt ("evenementen", "techniek").
+    'soort_hulp']],
   delivery: ['Bezorgstatus', ['order_id', 'afgeleverd_door', 'afgeleverd_op']],
   agenda: ['Agenda', ['datum', 'taak', 'dagdeel', 'tijd', 'locatie', 'nodig']],
   history: ['Historie', ['jaar', 'datum', 'bestellingen', 'oliebollen', 'omzet']],
@@ -327,8 +331,9 @@ const TABS = {
 };
 
 const PERMISSIONS = {
-  state: ['beheer', 'inpakker', 'bezorger'],
-  version: ['beheer', 'inpakker', 'bezorger'],
+  // A helper only hands in costs: state and version give them their own declarations and nothing else (viewFor_).
+  state: ['beheer', 'inpakker', 'bezorger', 'helper'],
+  version: ['beheer', 'inpakker', 'bezorger', 'helper'],
   claim: ['beheer', 'inpakker'],
   release: ['beheer', 'inpakker'],
   checkPart: ['beheer', 'inpakker'],
@@ -356,8 +361,8 @@ const PERMISSIONS = {
   setDeliveryContact: ['beheer'],
   assignCouriers: ['beheer'],
   geocode: ['beheer'],
-  extractReceipt: ['beheer', 'inpakker', 'bezorger'],
-  saveCost: ['beheer', 'inpakker', 'bezorger'],
+  extractReceipt: ['beheer', 'inpakker', 'bezorger', 'helper'],
+  saveCost: ['beheer', 'inpakker', 'bezorger', 'helper'],
   registerVolunteer: ['public'],
   // With the secret from the link in the confirmation: read and change one's own signup.
   volunteerSignup: ['public'],
@@ -472,6 +477,7 @@ function roleForCode_(code) {
   if (value === prop_('CODE_BEHEER')) return 'beheer';
   if (value === prop_('CODE_INPAKKER')) return 'inpakker';
   if (value === prop_('CODE_BEZORGER')) return 'bezorger';
+  if (value === prop_('CODE_HELPER')) return 'helper';
   return null;
 }
 
@@ -957,18 +963,23 @@ const HANDLERS = {
     }
     return { fields: fields, photoUrl: file.getUrl(), warning: warning };
   },
-  saveCost: function (body) {
+  saveCost: function (body, role) {
     const amount = Number(body.amount);
     if (!body.date) throw new Error('Vul de datum in.');
     if (!isFinite(amount) || amount <= 0) throw new Error('Vul een geldig bedrag in.');
     if (!String(body.supplier || '').trim()) throw new Error('Vul de leverancier in.');
     const iban = String(body.iban || '').replace(/\s+/g, '').toUpperCase();
     if (!/^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(iban)) throw new Error('Vul een geldig IBAN in, bijvoorbeeld NL91ABNA0417164300.');
+    // A helper is on no list: the full name and what they help with tell beheer whose costs these are.
+    const helper = role === 'helper';
+    const helpKind = helper ? String(body.helpKind || '').trim().slice(0, 60) : '';
+    if (helper && String(body.name || '').trim().split(/\s+/).length < 2) throw new Error('Log opnieuw in met je voor- en achternaam, zodat we weten van wie de declaratie is.');
+    if (helper && !helpKind) throw new Error('Vul in waarmee je helpt, bijvoorbeeld evenementen of techniek.');
     return withLock_(function () {
       appendObject_('costs', {
         id: Utilities.getUuid(), ingevoerd_op: now_(), ingevoerd_door: String(body.name || ''), datum: String(body.date), bedrag: amount,
         leverancier: String(body.supplier).trim(), omschrijving: String(body.description || '').trim(), foto_url: String(body.photoUrl || ''),
-        iban: iban, status: 'ingediend'
+        iban: iban, status: 'ingediend', soort_hulp: helpKind
       });
       bump_();
       return { saved: true };
@@ -1121,7 +1132,8 @@ function buildFullState_() {
       description: String(r.omschrijving || ''), photoUrl: String(r.foto_url || ''),
       iban: String(r.iban || ''),
       status: String(r.status || 'ingediend'), reason: String(r.reden || ''),
-      reviewedBy: String(r.beoordeeld_door || ''), reviewedAt: String(r.beoordeeld_op || ''), paidAt: isoDate_(r.uitbetaald_op)
+      reviewedBy: String(r.beoordeeld_door || ''), reviewedAt: String(r.beoordeeld_op || ''), paidAt: isoDate_(r.uitbetaald_op),
+      helpKind: String(r.soort_hulp || '')
     };
   });
   readTab_('popupSales').forEach(function (r) {
@@ -1153,6 +1165,7 @@ function buildFullState_() {
 /** What one role sees: contact details, home addresses, IBANs and other people's costs only for beheer. */
 function viewFor_(full, role, name) {
   const isAdmin = role === 'beheer';
+  if (role === 'helper') return helperView_(full, name);
   const routes = {};
   Object.keys(full.routes).forEach(function (key) {
     const r = full.routes[key];
@@ -1181,6 +1194,28 @@ function viewFor_(full, role, name) {
       return PRIVATE_LOG_FIELDS.indexOf(c.field) === -1 ? c : Object.assign({}, c, { from: '', to: '' });
     })
   });
+}
+
+/**
+ * What a helper gets: their own declarations (IBAN masked) and the version, nothing else. Every other
+ * part of the state comes back empty, also parts added later, so a helper never sees orders, addresses,
+ * volunteers or routes.
+ */
+function helperView_(full, name) {
+  const out = {};
+  Object.keys(full).forEach(function (key) {
+    const value = full[key];
+    out[key] = Array.isArray(value) ? [] : (value && typeof value === 'object' ? {} : null);
+  });
+  const lower = String(name || '').toLowerCase();
+  out.version = full.version;
+  out.bakery = { phone: '', email: '' };
+  out.costs = full.costs.filter(function (c) {
+    return lower && c.createdBy.toLowerCase() === lower;
+  }).map(function (c) {
+    return c.iban ? Object.assign({}, c, { iban: '•••• ' + c.iban.slice(-4) }) : c;
+  });
+  return out;
 }
 
 // The script cache holds at most 100 KB per entry: the state is zipped and split into parts.

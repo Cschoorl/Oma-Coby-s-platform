@@ -201,6 +201,8 @@ export interface CostInput {
   description: string;
   photoUrl: string;
   iban: string;
+  /** Only from a helper: what they help with. */
+  helpKind?: string;
 }
 
 export interface AnonymizeResult {
@@ -650,6 +652,38 @@ function createAppsScriptBackend(url: string): Backend {
   };
 }
 
+/**
+ * What a helper gets: their own declarations and nothing else. Like viewFor_ in the script, which already
+ * sends a helper an emptied state; this keeps the demo the same.
+ */
+function helperView(state: DashboardState): DashboardState {
+  return {
+    ...state,
+    orders: [],
+    meta: {},
+    packing: {},
+    baked: {},
+    routes: {},
+    volunteers: [],
+    history: [],
+    pricePerPiece: null,
+    kmRate: null,
+    delivery: {},
+    agenda: [],
+    roster: [],
+    business: [],
+    wallOfFame: [],
+    changes: [],
+    popupSales: {},
+    packNotes: {},
+    bakeApprovals: [],
+    bakeShares: [],
+    bakery: { phone: "", email: "" },
+    printJobs: [],
+    printStation: null
+  };
+}
+
 function withCostDefaults(c: Partial<CostEntry>): CostEntry {
   return {
     id: c.id ?? "",
@@ -665,7 +699,8 @@ function withCostDefaults(c: Partial<CostEntry>): CostEntry {
     reason: c.reason ?? "",
     reviewedBy: c.reviewedBy ?? "",
     reviewedAt: c.reviewedAt ?? "",
-    paidAt: c.paidAt ?? ""
+    paidAt: c.paidAt ?? "",
+    helpKind: c.helpKind ?? ""
   };
 }
 
@@ -681,7 +716,7 @@ export function isValidIban(value: string): boolean {
 // ---------------------------------------------------------------------------
 // Demo backend: same rules as the Apps Script, stored in this browser only.
 
-export const DEMO_CODES: Record<Role, string> = { beheer: "beheer", inpakker: "inpak", bezorger: "bezorg" };
+export const DEMO_CODES: Record<Role, string> = { beheer: "beheer", inpakker: "inpak", bezorger: "bezorg", helper: "help" };
 
 const DEMO_KEY = "omacoby-demo-v7";
 
@@ -979,7 +1014,7 @@ function createDemoBackend(notice?: string): Backend {
       // Confirmed business requests join the orders, unless the order list already has that number.
       const orders = await allOrders(store);
       const admin = session.role === "beheer";
-      return {
+      const state: DashboardState = {
         version: store.version,
         orders,
         meta: store.meta,
@@ -1012,6 +1047,7 @@ function createDemoBackend(notice?: string): Backend {
         printJobs: (store.printJobs ?? []).map((j) => ({ ...j, error: j.error ?? "" })),
         printStation: store.printStation ?? null
       };
+      return session.role === "helper" ? helperView(state) : state;
     },
     async claim(session, orderId) {
       await delay(200);
@@ -1506,9 +1542,11 @@ function createDemoBackend(notice?: string): Backend {
       if (!(cost.amount > 0)) throw new Error("Vul een geldig bedrag in.");
       if (!cost.supplier.trim()) throw new Error("Vul de leverancier in.");
       if (!isValidIban(cost.iban)) throw new Error("Vul een geldig IBAN in, bijvoorbeeld NL91ABNA0417164300.");
+      const helpKind = session.role === "helper" ? (cost.helpKind ?? "").trim().slice(0, 60) : "";
+      if (session.role === "helper" && !helpKind) throw new Error("Vul in waarmee je helpt, bijvoorbeeld evenementen of techniek.");
       mutate((store) => {
         store.costs.push(
-          withCostDefaults({ id: `demo-${Date.now()}`, createdAt: nowStamp(), createdBy: session.name, ...cost, iban: normaliseIban(cost.iban), status: "ingediend" })
+          withCostDefaults({ id: `demo-${Date.now()}`, createdAt: nowStamp(), createdBy: session.name, ...cost, helpKind, iban: normaliseIban(cost.iban), status: "ingediend" })
         );
       });
     },

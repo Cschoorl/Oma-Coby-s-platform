@@ -2,7 +2,11 @@ import type { BusinessOrder } from "./business";
 import type { WallEntry } from "./wallOfFame";
 import type { Order } from "./order";
 
-export type Role = "beheer" | "inpakker" | "bezorger";
+/**
+ * "helper" is anyone who helps in another way (events, techniek): they only hand in costs and see nothing
+ * of the orders, routes or volunteers.
+ */
+export type Role = "beheer" | "inpakker" | "bezorger" | "helper";
 
 export type NoteStatus = "nieuw" | "beoordeeld";
 /**
@@ -170,6 +174,8 @@ export interface CostEntry {
   reviewedBy: string;
   reviewedAt: string;
   paidAt: string;
+  /** What a helper helps with ("evenementen", "techniek"); empty for inpakkers, bezorgers and beheer. */
+  helpKind: string;
 }
 
 /** A stop marked as delivered by the courier (tab "Bezorgstatus"). */

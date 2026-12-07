@@ -8,7 +8,7 @@ import { mapsRouteUrlForOrders, stopAddress } from "../../utils/orderUtils";
 import { appLink } from "../../lib/router";
 import { courierCandidates, courierRuns, couriersOn, defaultStart, deliveryOrders, findVolunteer, onRoster, rosterCouriers, formatTravelTime, homeAddress, isBikeRoute, isRouteStale, orderPart, orderedStops, runRoute, signedUpOn, toMinutes, whatsappNumber } from "./routeUtils";
 import { loginLines } from "../../lib/loginText";
-import { PLANNING } from "../../config";
+import { PLANNING, BUSINESS_ORIGIN } from "../../config";
 import { AutoPlanCard } from "./AutoPlanCard";
 import { deadline, earlierStart, isEarly, lateBy, specialsOf, type SpecialReason } from "./specials";
 import { effectiveCourier } from "../../utils/orderUtils";
@@ -297,7 +297,8 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
             const message = [
               `Hoi ${courier}! Je bezorgroute voor ${formatDayLabel(date)}${part ? ` (${part})` : ""}:`,
               `${orders.length} stops, ${pieces} oliebollen${route ? `, ${route.km.toLocaleString("nl-NL")} km (± ${formatTravelTime(route.minutes)})` : ""}.`,
-              route?.startTime && !stale ? `Vertrek ${route.startTime} vanaf de loods in Aalsmeer.` : "",
+              // The full address of the loods, so nobody has to ask for it (Raquel, 7 december).
+              route?.startTime && !stale ? `Vertrek ${route.startTime} vanaf de loods, ${BUSINESS_ORIGIN.address}.` : `Je vertrekt vanaf de loods, ${BUSINESS_ORIGIN.address}.`,
               "",
               `Alle adressen, aantallen en opmerkingen: ${link}`,
               mapsUrl ? `Route in Google Maps: ${mapsUrl}` : "",

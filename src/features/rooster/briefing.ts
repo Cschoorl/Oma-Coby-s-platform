@@ -1,6 +1,7 @@
 import type { LoginCodes, RosterShift, RouteInfo } from "../../types/dashboard";
 import { firstName } from "../../components/Avatar";
 import { loginLines, loginRoles } from "../../lib/loginText";
+import { BUSINESS_ORIGIN } from "../../config";
 import { minutes } from "./roster";
 import { plainNote } from "./status";
 
@@ -8,20 +9,26 @@ import { plainNote } from "./status";
  * The WhatsApp message for someone who is on the rooster (planningscall 1 december: people do not read
  * their mail the evening before, so the planner sends it by WhatsApp). Same words as the message in the
  * daily roostermail of the script (CONFIG.ROSTER_MAIL.message and rosterShiftText_ in apps-script/Code.gs),
- * with the route or the packing work of that day added, and the login lines under it (src/lib/loginText.ts).
- * Sending stays by hand: this only fills the message.
+ * with the route or the packing work of that day added, the address of the loods on its own line (Raquel,
+ * 7 december: people kept asking for it) and the login lines under it (src/lib/loginText.ts). Sending stays by
+ * hand: this only fills the message.
  */
 
-const LOODS = "Aalsmeerderweg 85, Aalsmeer";
+const LOODS = BUSINESS_ORIGIN.address;
 const WEEKDAYS = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
 const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 
 function shiftText(s: { role: string; start: string; end: string; location: string }): string {
   const time = ` van ${s.start} tot ${s.end}`;
-  if (s.role === "inpakken") return `inpakken${time} (${LOODS})`;
-  if (s.role === "autokoerier") return `bezorgen${time}, je vertrekt vanaf ${LOODS}`;
+  if (s.role === "inpakken") return `inpakken${time}`;
+  if (s.role === "autokoerier") return `bezorgen${time}, vanaf de loods`;
   if (s.role === "oliebollenbar") return `helpen bij de Oliebollenbar${time}${s.location ? ` (${s.location})` : ""}`;
   return `helpen${time}`;
+}
+
+/** The address of the loods, on its own line so nobody has to ask for it; nothing for shifts elsewhere (the bar). */
+export function loodsLine(shifts: Array<{ role: string }>): string[] {
+  return shifts.some((s) => s.role === "inpakken" || s.role === "autokoerier") ? [`Adres van de loods: ${LOODS}. Daar begin je.`] : [];
 }
 
 export interface BriefingInput {
@@ -71,12 +78,14 @@ export function briefingText(input: BriefingInput): string {
     }
   }
   const notes = input.shifts.map((s) => plainNote(s.note)).filter(Boolean);
+  const loods = loodsLine(joined);
   const login = loginLines(loginRoles(joined), input.codes);
 
   return [
     `Hoi ${firstName(input.name)}! Een berichtje van Oma Coby's Oliebollenbar: ${when ? `${when.toLowerCase()} (${day})` : `op ${day}`} sta je op het rooster. ${list.charAt(0).toUpperCase()}${list.slice(1)}.`,
     ...extras,
     ...notes,
+    ...(loods.length > 0 ? ["", ...loods] : []),
     ...(login.length > 0 ? ["", ...login] : []),
     "",
     "Lukt dat nog? Laat het even weten als er iets tussenkomt. Tot dan!"
@@ -95,10 +104,12 @@ export function noticeText(name: string, shifts: RosterShift[], codes?: LoginCod
   };
   const line = (s: RosterShift) => `${dayOf(s.date)}: ${shiftText(s)}`;
   const delivers = sorted.some((s) => s.role === "autokoerier");
+  const loods = loodsLine(sorted);
   const login = loginLines(loginRoles(sorted), codes);
   return [
     `Hoi ${firstName(name)}! Leuk dat je meehelpt bij Oma Coby's Oliebollenbar. Je staat ingepland${sorted.length === 1 ? ` op ${line(sorted[0])}.` : ":"}`,
     ...(sorted.length === 1 ? [] : sorted.map((s) => `- ${line(s)}`)),
+    ...(loods.length > 0 ? ["", ...loods] : []),
     ...(login.length > 0 ? ["", ...login] : []),
     "",
     `De avond van tevoren krijg je de definitieve tijden${delivers ? " en je route" : ""}. Kun je toch niet? Laat het ons zo snel mogelijk weten. Tot dan!`

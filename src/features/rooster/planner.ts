@@ -22,6 +22,22 @@ export interface Message {
   hasPhone: boolean;
 }
 
+/** One order of a day, as the Rooster shows it under "Bestellingen" (Raquel, 7 december). */
+export interface DayOrderLine {
+  id: string;
+  /** Customer or pop-up. */
+  name: string;
+  pieces: number;
+  /** Goes out with a courier, or is picked up (pop-up stock that goes along with the pop-up counts as picked up). */
+  delivery: boolean;
+  popup: boolean;
+  /** The time slot or planned time; "" when unknown. */
+  time: string;
+  /** The courier of a delivery; "" when nobody is assigned yet. */
+  courier: string;
+  special: boolean;
+}
+
 /** What is being dragged: someone from the list of available people, or a planned shift. */
 export type Drag = { kind: "person"; name: string } | { kind: "shift"; id: string };
 
@@ -57,6 +73,8 @@ export interface Planner {
   openPerson: (name: string) => void;
   /** What the orders of a day ask for. */
   dayDemand: (date: string) => DayDemand;
+  /** The orders of a day, in the order of the clock: the same ones dayDemand counts. */
+  dayOrders: (date: string) => DayOrderLine[];
   /** People the orders ask for on this shift (bezorgen, inpakken); null for the bar and for days without orders. */
   demand: (lane: Lane) => LaneDemand | null;
   /** How many people signed up for this shift. */

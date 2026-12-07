@@ -12,6 +12,8 @@ import { NewOrderCard, PopupSalesCard } from "./OrderCategoryCards";
 import { categoryLabel } from "../../lib/categories";
 import type { OrderCategory } from "../../types/order";
 import { DeliveryContactCard } from "./DeliveryContactCard";
+import { useRoute } from "../../lib/router";
+import { isDelivery } from "../routes/routeUtils";
 
 interface OrdersAdminPageProps {
   state: DashboardState;
@@ -33,12 +35,22 @@ type Kind = "alle" | OrderCategory;
 export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
   const [filter, setFilter] = useState<Filter>("review");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // #/orders?order=OB-012 (from the list of orders on the Rooster) opens that order.
+  const route = useRoute();
+  const linked = route.params.get("order") ?? "";
+  const [selectedId, setSelectedId] = useState<string | null>(linked || null);
   const [kind, setKind] = useState<Kind>("alle");
   // "Nieuw": the right column shows the form for a new order or pop-up stock.
   const [creating, setCreating] = useState<string | null>(null);
 
   const metaOf = (id: string): OrderMeta => state.meta[id] ?? emptyMeta;
+
+  useEffect(() => {
+    if (linked && state.orders.some((o) => o.id === linked)) {
+      setSelectedId(linked);
+      setCreating(null);
+    }
+  }, [linked, state.orders]);
 
   const orders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -319,7 +331,9 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
         ) : null}
       </Card>
 
-      {order.category === "popup" ? <PopupSalesCard order={order} state={state} session={session} run={run} /> : <DeliveryContactCard order={order} state={state} session={session} run={run} />}
+      {order.category === "popup" ? <PopupSalesCard order={order} state={state} session={session} run={run} /> : null}
+      {/* Pop-up stock that is brought to the pop-up has someone to hand it to, like any delivery (Mark, 7 december). */}
+      {order.category !== "popup" || isDelivery(order) ? <DeliveryContactCard order={order} state={state} session={session} run={run} /> : null}
 
       <OrderHistory state={state} orderId={order.id} />
 

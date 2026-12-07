@@ -53,7 +53,7 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
   const toPopup = changed.has("type") && draft.type === "Pop-up";
   const fromPopup = changed.has("type") && initial.type === "Pop-up";
   const warnings = [
-    toPopup ? "Als pop-upvoorraad telt deze in de tussenstand en omzet alleen nog mee voor wat verkocht is, en komt hij niet meer in de routes." : "",
+    toPopup ? "Als pop-upvoorraad telt deze in de tussenstand en omzet alleen nog mee voor wat verkocht is, en komt hij alleen nog in de routes als hij bezorgd wordt." : "",
     fromPopup ? "Dit wordt een gewone bestelling: hij telt weer helemaal mee in de tussenstand." : "",
     countsChanged && packing && (packing.packedBy || packing.met || packing.zonder || packing.totaal)
       ? `${packing.packedBy ? `Al ingepakt door ${packing.packedBy}` : "Al deels afgevinkt"}: na opslaan moet deze order opnieuw ingepakt worden.`

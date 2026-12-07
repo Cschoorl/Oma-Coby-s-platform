@@ -22,7 +22,9 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
     [state.orders, state.agenda]
   );
   const [type, setType] = useState(initialType);
-  const [form, setForm] = useState({ locationName: "", deliveryDate: dates[0] ?? "", withRaisins: "", withoutRaisins: "", fulfilment: "bezorgen" as "bezorgen" | "afhalen", contactPerson: "", phone: "", email: "", address: "", postalCode: "", city: "", pickupLocation: "", deliveryMoment: "", note: "" });
+  // Pop-up stock is usually taken along by whoever runs the pop-up (afhalen); an order is usually delivered.
+  const defaultFulfilment = (t: string): "bezorgen" | "afhalen" => (t === "Pop-up" ? "afhalen" : "bezorgen");
+  const [form, setForm] = useState({ locationName: "", deliveryDate: dates[0] ?? "", withRaisins: "", withoutRaisins: "", fulfilment: defaultFulfilment(initialType), contactPerson: "", phone: "", email: "", address: "", postalCode: "", city: "", pickupLocation: "", deliveryMoment: "", note: "" });
   const [confirm, setConfirm] = useState<ConfirmNow>({ now: false, how: "" });
   const moments = useMemo(() => Array.from(new Set(state.orders.map((o) => o.deliveryMoment ?? "").filter(Boolean))).sort(), [state.orders]);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
         type,
         withRaisins: Number(form.withRaisins) || 0,
         withoutRaisins: Number(form.withoutRaisins) || 0,
-        fulfilment: popup ? "afhalen" : form.fulfilment
+        fulfilment: form.fulfilment
       };
       await run(async () => {
         id = (await backend.createOrder(session, input)).id;
@@ -59,7 +61,14 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
   const typeField = (
     <label className="grid gap-1 text-sm">
       <span className={fieldLabel}>Soort</span>
-      <select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
+      <select
+        className={inputClass}
+        value={type}
+        onChange={(e) => {
+          setType(e.target.value);
+          setForm((f) => ({ ...f, fulfilment: defaultFulfilment(e.target.value) }));
+        }}
+      >
         {TYPE_CHOICES.map((t) => (
           <option key={t.value} value={t.value}>
             {t.label}
@@ -109,17 +118,19 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
             <p className="flex min-h-[40px] items-center font-serif text-xl font-bold tabular-nums text-krent">{total}</p>
           </div>
         </div>
-        {!popup ? (
+        {/* Pop-up stock that is brought to the pop-up gets an address and someone to hand it to (Mark, 7 december). */}
+        <Segmented
+          label={popup ? "Wordt meegenomen of bezorgd" : "Bezorgen of afhalen"}
+          value={form.fulfilment}
+          onChange={(v) => setForm((f) => ({ ...f, fulfilment: v }))}
+          options={[
+            ["bezorgen", popup ? "Bezorgen op de pop-up" : "Bezorgen"],
+            ["afhalen", popup ? "Gaat zelf mee" : "Afhalen"]
+          ]}
+        />
+        {popup && form.fulfilment === "afhalen" ? <p className="-mt-2 text-xs text-muted">De voorraad gaat mee met wie de pop-up doet; hij komt niet in de routes.</p> : null}
+        {!popup || form.fulfilment === "bezorgen" ? (
           <>
-            <Segmented
-              label="Bezorgen of afhalen"
-              value={form.fulfilment}
-              onChange={(v) => setForm((f) => ({ ...f, fulfilment: v }))}
-              options={[
-                ["bezorgen", "Bezorgen"],
-                ["afhalen", "Afhalen"]
-              ]}
-            />
             {form.fulfilment === "bezorgen" ? (
               <div className="grid gap-2">
                 {/* Zoekt mee in de adressen van het Kadaster: kies er een en postcode en plaats staan er ook. Doortypen kan altijd. */}
@@ -149,10 +160,10 @@ export function NewOrderCard({ state, session, run, onDone, initialType = "Pop-u
             ) : (
               <input className={inputClass} value={form.pickupLocation} onChange={(e) => set("pickupLocation")(e.target.value)} placeholder="Afhaallocatie" aria-label="Afhaallocatie" />
             )}
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input className={inputClass} value={form.contactPerson} onChange={(e) => set("contactPerson")(e.target.value)} placeholder="Contactpersoon" aria-label="Contactpersoon" />
+            <div className={`grid gap-2 ${popup ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+              <input className={inputClass} value={form.contactPerson} onChange={(e) => set("contactPerson")(e.target.value)} placeholder={popup ? "Contactpersoon op de pop-up" : "Contactpersoon"} aria-label="Contactpersoon" />
               <input className={inputClass} value={form.phone} onChange={(e) => set("phone")(e.target.value)} placeholder="Telefoon" aria-label="Telefoon" />
-              <input className={inputClass} value={form.email} onChange={(e) => set("email")(e.target.value)} placeholder="E-mail" aria-label="E-mail" />
+              {popup ? null : <input className={inputClass} value={form.email} onChange={(e) => set("email")(e.target.value)} placeholder="E-mail" aria-label="E-mail" />}
             </div>
           </>
         ) : null}

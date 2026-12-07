@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState } from "../../types/dashboard";
 import { OrderFilters } from "../orders/OrderFilters";
-import { Badge, Card, Segmented, Tag, CopyButton, EmptyState, Icon, Notice, OliebolLoader, SectionTitle, StatStrip, fieldLabel, formatDayLabel, formatNumber, ghostButton, inputClass, pickInitialDate, primaryButton, secondaryButton, toast } from "../../components/ui";
+import { Badge, Card, Segmented, Tag, CopyButton, EmptyState, Icon, Notice, OliebolLoader, SectionTitle, StatStrip, fieldLabel, formatDayLabel, formatNumber, ghostButton, inputClass, pickInitialDate, primaryButton, secondaryButton, toast, todayIso } from "../../components/ui";
 import { Avatar } from "../../components/Avatar";
 import { mapsRouteUrlForOrders, stopAddress } from "../../utils/orderUtils";
 import { appLink } from "../../lib/router";
@@ -14,11 +14,18 @@ import { effectiveCourier } from "../../utils/orderUtils";
 import type { Order } from "../../types/order";
 import { DeliveryContactLine } from "../../components/DeliveryContactLine";
 import { deliveryContact } from "../../lib/deliveryContact";
+import type { Patch } from "../../lib/useDashboard";
+import type { RosterShiftInput } from "../../types/dashboard";
+import { patches } from "../../lib/patches";
+import { laneLabel, timeRange } from "../rooster/roster";
+import { leastStatus, type Via } from "../rooster/status";
+import { StatusLegend, StatusMark } from "../rooster/StatusMark";
+import { courierShifts, missingShift, routeSentShifts } from "./rosterSync";
 
 interface RoutesPageProps {
   state: DashboardState;
   session: Session;
-  run: (change: () => Promise<unknown>) => Promise<void>;
+  run: (change: () => Promise<unknown>, patch?: Patch) => Promise<void>;
   isDemo: boolean;
 }
 
@@ -56,16 +63,38 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
     [couriers, state, date]
   );
 
+  /** Saves rooster shifts; they show at once, like on the Rooster. */
+  function saveShifts(shifts: RosterShiftInput[]) {
+    for (const shift of shifts) {
+      run(() => backend.saveShift(session, shift), patches.rosterSave(shift, session.name)).catch((err) => setError(err instanceof Error ? err.message : "Rooster bijwerken mislukt."));
+    }
+  }
+
   async function assign(order: Order, courier: string) {
     setBusy(`assign-${order.id}`);
     setError(null);
     try {
       await run(() => backend.assignCourier(session, order.id, courier));
+      // Whoever delivers stands on the Rooster for bezorgen that dagdeel (Raquel, 7 december).
+      const shift = missingShift(state, date, courier, orderPart(order));
+      if (shift) {
+        saveShifts([shift]);
+        toast(`${courier.trim()} staat nu ook op het rooster: ${laneLabel(shift).toLowerCase()} ${timeRange(shift.start, shift.end)}.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Indelen mislukt.");
     } finally {
       setBusy(null);
     }
+  }
+
+  /** The route went out to this courier (WhatsApp, or copied): their shift of that dagdeel is definitief, also on the Rooster. */
+  function routeSent(courier: string, part: string, via: Via) {
+    const shifts = routeSentShifts(state, date, courier, part, via, todayIso());
+    if (shifts.length === 0) return;
+    saveShifts(shifts);
+    const fresh = shifts.some((s) => !state.roster.some((r) => r.id === s.id));
+    toast(fresh ? `${courier} staat nu op het rooster, op definitief.` : `${courier} staat op definitief: route gestuurd.`);
   }
 
   /** The × on a stop: back to "Nog in te plannen". The route of that trip then shows as verouderd. */
@@ -186,6 +215,11 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
         run={run}
         isDemo={isDemo}
         onApplied={(list) => computeMany(list)}
+        onPlanned={(shifts) => {
+          saveShifts(shifts);
+          const names = Array.from(new Set(shifts.map((s) => s.name)));
+          toast(`${names.join(", ")} ${names.length === 1 ? "staat" : "staan"} nu ook op het rooster.`);
+        }}
       />
 
       <CourierAssignment
@@ -211,6 +245,11 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
           }
         />
         {isDemo ? <p className="-mt-2 mb-3 text-xs text-gouwe-ink">Demo: kilometers zijn een schatting. Met de Sheet-koppeling rekent Google Maps de echte route.</p> : null}
+        {trips.length > 0 ? (
+          <div className="-mt-1 mb-3">
+            <StatusLegend final="definitief: route gestuurd" />
+          </div>
+        ) : null}
         {/* Calculating routes calls Google Maps per trip: a real wait. Assigning a courier is quick and shows nothing. */}
         {computingAll || (busy && !busy.startsWith("assign-")) ? (
           <div className="mb-3">
@@ -252,6 +291,8 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
                   ]
             ).filter(Boolean);
             const done = orders.filter((o) => state.delivery[o.id]).length;
+            // Does this courier know? The status of their bezorg-shift of this dagdeel, as on the Rooster.
+            const shifts = courierShifts(state.roster, date, courier, part);
             const message = [
               `Hoi ${courier}! Je bezorgroute voor ${formatDayLabel(date)}${part ? ` (${part})` : ""}:`,
               `${orders.length} stops, ${pieces} oliebollen${route ? `, ${route.km.toLocaleString("nl-NL")} km (± ${formatTravelTime(route.minutes)})` : ""}.`,
@@ -289,6 +330,7 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {shifts.length > 0 ? <StatusMark status={leastStatus(shifts)} words /> : null}
                     {route ? (
                       <Badge tone={stale ? "aandacht" : "klaar"}>
                         {route.km.toLocaleString("nl-NL")} km · ± {formatTravelTime(route.minutes)}{stale ? " · verouderd" : ""}
@@ -403,7 +445,7 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
                 <p className="-mt-1 text-xs text-muted">{ends ? `Eindigt bij huis (${ends}).` : "Eindigt weer bij de loods."}</p>
 
                 <div className="flex flex-wrap items-center gap-1">
-                  <a className={`${primaryButton} mr-1`} href={waUrl} target="_blank" rel="noreferrer">
+                  <a className={`${primaryButton} mr-1`} href={waUrl} target="_blank" rel="noreferrer" onClick={() => routeSent(courier, part, "whatsapp")}>
                     <Icon name="whatsapp" />
                     Stuur via WhatsApp
                   </a>
@@ -415,7 +457,7 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
                       Google Maps
                     </a>
                   ) : null}
-                  <CopyButton text={message} label="Kopieer bericht" done="Bericht gekopieerd" className={ghostButton} />
+                  <CopyButton text={message} label="Kopieer bericht" done="Bericht gekopieerd" className={ghostButton} onCopied={() => routeSent(courier, part, "")} />
                 </div>
                 {!volunteer?.phone ? (
                   <p className="text-xs text-muted">Geen telefoonnummer van deze bezorger bij de aanmeldingen: WhatsApp vraagt zelf aan wie je het stuurt.</p>
@@ -499,6 +541,7 @@ function CourierAssignment({ title, help, reasons, grouped = false, state, date,
             {sorted.filter((o) => shownIds.has(o.id)).map((order, index, list) => {
               const current = effectiveCourier(order, state.meta[order.id]);
               const part = orderPart(order);
+              const currentShifts = current ? courierShifts(state.roster, date, current, part) : [];
               const candidates = courierCandidates(state.volunteers, date, part);
               // Who is on the rooster for bezorgen comes first; the others stay available below.
               const planned = [...rosterCouriers(state.roster, date).values()].filter((c) => onRoster(state.roster, date, c.name, part)).map((c) => c.name);
@@ -608,6 +651,11 @@ function CourierAssignment({ title, help, reasons, grouped = false, state, date,
                       <option value="__other">Andere naam…</option>
                     </select>
                     )}
+                    {currentShifts.length > 0 && otherFor !== order.id ? (
+                      <span className="mt-1 flex">
+                        <StatusMark status={leastStatus(currentShifts)} words />
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
                 </Fragment>

@@ -178,6 +178,13 @@ Op **Bestellingen → Bewerken** past beheer een bestelling aan. Het script (`up
 
 Inpakkers en bezorgers zien welke velden zijn gewijzigd, maar niet de oude en nieuwe adresgegevens. Bij "Na de actie" wordt het log gewist.
 
+**Tekst blijft tekst.** Een cel die met `=`, `+` of `-` begint leest Sheets als formule of getal: zo werd het
+telefoonnummer "+31 6 …" van een pop-upbestelling `#ERROR!` (7 december). Alles wat het platform in de Sheet schrijft
+gaat daarom door `plainText_`: begint een tekst met zo'n teken, dan komt er een apostrof voor. Die is in de Sheet
+onzichtbaar en komt bij het lezen niet terug. Dit geldt voor nieuwe bestellingen, bewerkingen, contact bij aflevering,
+het rooster, de bakkerij en alle dashboard-tabbladen. Een nummer dat al als `#ERROR!` in de Sheet staat, herstel je
+zelf: typ in die cel `'+31 6 …` (met apostrof) of `06 …`.
+
 ## Klantbevestiging en het tabblad Bevestigd
 
 - **Versturen per e-mail** (`sendConfirmation`) verstuurt de mail met `MailApp`. Pas als dat lukt, wordt in `Dashboard_Orders` vastgelegd: `bevestiging_status` = `verzonden`, `bevestiging_verzonden_op` (tijdstip), `bevestiging_verzonden_naar` (adres).
@@ -219,7 +226,7 @@ Op de pagina Inpakken staat het tabblad **Opmerkingen**: per bestelling de wijzi
 
 ## Particulier en pop-upvoorraad
 
-- **+ Bestelling** en **+ Pop-upvoorraad** op de pagina Bestellingen zetten een nieuwe regel onderaan `Totaal_lijst bestellingen` (`createOrder`). Pop-upvoorraad krijgt een nummer `POP-001`, `POP-002`, …; andere bestellingen `OB-001`, …. Pop-ups zijn altijd *Afhalen* en komen dus niet in de routes.
+- **+ Bestelling** en **+ Pop-upvoorraad** op de pagina Bestellingen zetten een nieuwe regel onderaan `Totaal_lijst bestellingen` (`createOrder`). Pop-upvoorraad krijgt een nummer `POP-001`, `POP-002`, …; andere bestellingen `OB-001`, …. Pop-upvoorraad gaat standaard mee met wie de pop-up doet (*Afhalen*, niet in de routes). Kies je **Bezorgen op de pop-up**, dan vul je adres, contactpersoon en telefoon in: dan is het een gewone stop in Routes, met het blok *Contact bij aflevering* (Mark, 7 december).
 - **+ Bestelling** met soort *Zakelijk* vraagt alles wat het zakelijke bestelformulier vraagt (pakket, waarvoor, bezorgmoment met vóór 10:00, zone, factuur-e-mail, factuuradres, referentie, Partypot, wall of fame, certificaat, LinkedIn-badge, herkomst). `createBusinessOrder` zet hem in `Zakelijke aanvragen` als *bevestigd* (met wie en wanneer), met dezelfde prijzen als het formulier en zonder mails. De besteltermijn, de sluitingsdatum, het minimum en de tientallen gelden hier niet; een compleet adres, een dag en de naam wel.
 - Bij een nieuwe bestelling kiest beheer of de klant straks een bevestigingsmail krijgt, of dat het al is afgesproken: dan staat hij meteen op **Bevestigd** (zonder mail).
 - De soort van een bestaande bestelling pas je aan via **Bewerken → Soort** (of direct in de kolom `Type`).

@@ -1183,8 +1183,8 @@ function createDemoBackend(notice?: string): Backend {
         locationName: input.locationName.trim(),
         contactPerson: input.contactPerson?.trim() ?? "",
         phone: input.phone?.trim() ?? "",
-        address: popup || input.fulfilment === "afhalen" ? "" : input.address?.trim() ?? "",
-        postalCode: popup || input.fulfilment === "afhalen" ? "" : input.postalCode?.trim() ?? "",
+        address: input.fulfilment === "afhalen" ? "" : input.address?.trim() ?? "",
+        postalCode: input.fulfilment === "afhalen" ? "" : input.postalCode?.trim() ?? "",
         city: input.city?.trim() ?? "",
         plannedTime: "",
         status: "open",
@@ -1195,9 +1195,10 @@ function createDemoBackend(notice?: string): Backend {
         customerType,
         category: categoryOf(customerType),
         orderDate: todayIsoDemo(),
-        fulfilment: popup ? "afhalen" : input.fulfilment,
-        pickupLocation: popup ? input.pickupLocation?.trim() || input.locationName.trim() : input.fulfilment === "afhalen" ? input.pickupLocation?.trim() : undefined,
-        deliveryMoment: !popup && input.fulfilment === "bezorgen" ? input.deliveryMoment?.trim() || undefined : undefined
+        // Pop-up stock is usually taken along by whoever runs the pop-up; it can also be delivered there (Mark, 7 december).
+        fulfilment: input.fulfilment,
+        pickupLocation: input.fulfilment === "afhalen" ? (popup ? input.pickupLocation?.trim() || input.locationName.trim() : input.pickupLocation?.trim()) : undefined,
+        deliveryMoment: input.fulfilment === "bezorgen" ? input.deliveryMoment?.trim() || undefined : undefined
       };
       mutate((st) => {
         st.createdOrders.push(order);

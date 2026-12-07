@@ -19,7 +19,7 @@ import { BusinessAdminPage } from "./features/business/BusinessAdminPage";
 import { BusinessOrderPage, LangSwitch } from "./features/business/BusinessOrderPage";
 import { WallOfFamePage } from "./features/wallOfFame/WallOfFamePage";
 import { WallAdmin } from "./features/wallOfFame/WallAdmin";
-import { Notice, Skeleton, Toaster } from "./components/ui";
+import { Notice, Skeleton, Toaster, ghostButton } from "./components/ui";
 import { Avatar, setAvatarRoster } from "./components/Avatar";
 import logoUrl from "./assets/logo-oliebollenbar.svg";
 import { applyAgenda } from "./config";
@@ -171,7 +171,12 @@ function App() {
   };
 
   if (ORDER_FORM_ONLY) return simpleShell(<BusinessOrderPage />, "xl", <LangSwitch />);
-  if (route.path === "/aanmelden") return simpleShell(<SignupPage key={route.params.get("wijzig") ?? ""} editToken={route.params.get("wijzig")} />);
+  if (route.path === "/aanmelden") {
+    const editing = route.params.get("wijzig");
+    // Beheer who opened a signup from Vrijwilligers ("Aanmelding aanpassen") gets a way back; a volunteer with their own link has no session.
+    const back = editing && session?.role === "beheer" ? <a className={ghostButton} href="#/vrijwilligers">Terug naar Vrijwilligers</a> : undefined;
+    return simpleShell(<SignupPage key={editing ?? ""} editToken={editing} />, false, back);
+  }
   if (route.path === "/bestellen") return simpleShell(<BusinessOrderPage />, "xl", <LangSwitch />);
   if (route.path === "/wall-of-fame") {
     // ?embed=1: only the wall, for an iframe on the website.

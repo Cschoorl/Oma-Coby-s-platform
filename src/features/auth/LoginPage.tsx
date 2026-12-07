@@ -19,6 +19,11 @@ export function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) 
     setError(null);
     try {
       const role = await backend.login(code);
+      // A helper is not on any list of the organisation: the full name is how beheer knows whose declaration it is.
+      if (role === "helper" && name.trim().split(/\s+/).length < 2) {
+        setError("Vul je voor- en achternaam in, zodat we weten van wie de declaratie is.");
+        return;
+      }
       onLogin({ code: code.trim(), role, name: name.trim() });
       toast(`Welkom, ${name.trim().split(" ")[0]}!`);
     } catch (err) {
@@ -52,7 +57,7 @@ export function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) 
       </Card>
       {backend.kind === "demo" ? (
         <Notice tone="info">
-          Demo-codes: beheer <code>{DEMO_CODES.beheer}</code>, inpakker <code>{DEMO_CODES.inpakker}</code>, bezorger <code>{DEMO_CODES.bezorger}</code>.
+          Demo-codes: beheer <code>{DEMO_CODES.beheer}</code>, inpakker <code>{DEMO_CODES.inpakker}</code>, bezorger <code>{DEMO_CODES.bezorger}</code>, helper <code>{DEMO_CODES.helper}</code>.
         </Notice>
       ) : null}
       <p className="text-center text-sm text-krent">

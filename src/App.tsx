@@ -55,7 +55,7 @@ const NAV: NavItem[] = [
     label: "Kosten",
     description: "Bon declareren en de status volgen; beheer keurt goed en betaalt uit.",
     // Every volunteer can hand in a receipt (Mark, 7 december): the script allowed inpakkers already.
-    roles: ["beheer", "inpakker", "bezorger"],
+    roles: ["beheer", "inpakker", "bezorger", "helper"],
     // Volunteers only hand in receipts; beheer also approves and pays.
     asVolunteer: { label: "Kosten indienen", description: "Maak een foto van je bon, dien hem in en volg de status." }
   },
@@ -69,9 +69,9 @@ const PUBLIC = ["/aanmelden", "/bestellen", "/wall-of-fame"];
 /** On the zakelijk.… domain only the business order form is reachable; the dashboard stays on the other domains. */
 const ORDER_FORM_ONLY = window.location.hostname.startsWith("zakelijk.");
 
-const HOME: Record<Role, string> = { beheer: "/orders", inpakker: "/inpakken", bezorger: "/bezorger" };
+const HOME: Record<Role, string> = { beheer: "/orders", inpakker: "/inpakken", bezorger: "/bezorger", helper: "/kosten" };
 
-const roleLabel: Record<Role, string> = { beheer: "Beheer", inpakker: "Inpakker", bezorger: "Bezorger" };
+const roleLabel: Record<Role, string> = { beheer: "Beheer", inpakker: "Inpakker", bezorger: "Bezorger", helper: "Helper" };
 
 /** One glyph per page for the phone menu grid. */
 const menuGlyph: Record<string, string> = {

@@ -40,9 +40,14 @@ interface Draft {
   description: string;
   photoUrl: string;
   iban: string;
+  /** Only asked of a helper: what they help with. */
+  helpKind: string;
 }
 
 const IBAN_KEY = "omacoby-iban";
+const HELP_KEY = "omacoby-hulp";
+/** Suggestions for "Waarmee help je?"; a helper may type something else. */
+const HELP_KINDS = ["Evenementen", "Techniek", "Communicatie", "Bakkerij"];
 
 /** The IBAN is remembered on this device only, so the next declaration is quicker. */
 function rememberedIban(): string {
@@ -61,7 +66,24 @@ function rememberIban(iban: string) {
   }
 }
 
-const emptyDraft = (): Draft => ({ date: todayIso(), amount: "", supplier: "", description: "", photoUrl: "", iban: rememberedIban() });
+/** What a helper filled in last time, on this device. */
+function rememberedHelp(): string {
+  try {
+    return localStorage.getItem(HELP_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberHelp(kind: string) {
+  try {
+    localStorage.setItem(HELP_KEY, kind);
+  } catch {
+    // Private mode: nothing to remember.
+  }
+}
+
+const emptyDraft = (): Draft => ({ date: todayIso(), amount: "", supplier: "", description: "", photoUrl: "", iban: rememberedIban(), helpKind: rememberedHelp() });
 
 function fromFields(fields: ReceiptFields, photoUrl: string): Draft {
   return {
@@ -70,7 +92,8 @@ function fromFields(fields: ReceiptFields, photoUrl: string): Draft {
     supplier: fields.supplier,
     description: fields.description,
     photoUrl,
-    iban: rememberedIban()
+    iban: rememberedIban(),
+    helpKind: rememberedHelp()
   };
 }
 
@@ -83,6 +106,8 @@ export function CostsPage({ state, session, run }: CostsPageProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState<"read" | "save" | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success" | "warning"; text: string } | null>(null);
+  // A helper is known to the organisation by name and by what they help with; the others by their role.
+  const helper = session.role === "helper";
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -109,12 +134,18 @@ export function CostsPage({ state, session, run }: CostsPageProps) {
       setMessage({ tone: "error", text: "Vul een geldig IBAN in, bijvoorbeeld NL91ABNA0417164300." });
       return;
     }
+    const helpKind = helper ? draft.helpKind.trim() : "";
+    if (helper && !helpKind) {
+      setMessage({ tone: "error", text: "Vul in waarmee je helpt, bijvoorbeeld evenementen of techniek." });
+      return;
+    }
     setBusy("save");
     setMessage(null);
     try {
       const iban = normaliseIban(draft.iban);
-      await run(() => backend.saveCost(session, { date: draft.date, amount, supplier: draft.supplier, description: draft.description, photoUrl: draft.photoUrl, iban }));
+      await run(() => backend.saveCost(session, { date: draft.date, amount, supplier: draft.supplier, description: draft.description, photoUrl: draft.photoUrl, iban, helpKind }));
       rememberIban(iban);
+      if (helper) rememberHelp(helpKind);
       setDraft(null);
       setPreview(null);
       setMessage({ tone: "success", text: "Declaratie ingediend. Je ziet hieronder wanneer hij is goedgekeurd en uitbetaald." });
@@ -180,6 +211,18 @@ export function CostsPage({ state, session, run }: CostsPageProps) {
                 <span className={fieldLabel}>Omschrijving</span>
                 <textarea className={`${inputClass} min-h-[70px]`} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </label>
+              {helper ? (
+                <label className="grid gap-1 text-sm">
+                  <span className={fieldLabel}>Waarmee help je?</span>
+                  <input className={inputClass} list="soorten-hulp" maxLength={60} placeholder="bijv. evenementen of techniek" value={draft.helpKind} onChange={(e) => setDraft({ ...draft, helpKind: e.target.value })} />
+                  <datalist id="soorten-hulp">
+                    {HELP_KINDS.map((k) => (
+                      <option key={k} value={k} />
+                    ))}
+                  </datalist>
+                  <span className="text-xs text-muted">Zo weten we bij welk onderdeel je kosten horen.</span>
+                </label>
+              ) : null}
               <label className="grid gap-1 text-sm">
                 <span className={fieldLabel}>IBAN voor de terugbetaling</span>
                 <input className={`${inputClass} font-mono uppercase`} placeholder="NL00 BANK 0123 4567 89" value={draft.iban} onChange={(e) => setDraft({ ...draft, iban: e.target.value })} autoComplete="off" />
@@ -328,7 +371,10 @@ function AdminCosts({ state, session, run }: CostsPageProps) {
               <div className="min-w-0">
                 <p>
                   <span className="font-serif text-xl font-bold tabular-nums text-krent">{formatEuro(c.amount)}</span> <b className="text-krent">{c.supplier}</b>{" "}
-                  <span className="text-muted">door {c.createdBy || "–"}</span>
+                  <span className="text-muted">
+                    door {c.createdBy || "–"}
+                    {c.helpKind ? ` · helper, ${c.helpKind}` : ""}
+                  </span>
                 </p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                   <span>

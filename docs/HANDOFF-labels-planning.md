@@ -40,11 +40,11 @@ Formaat DYMO 99014, 54 × 101 mm, liggend. Alleen zwart op wit voor de thermisch
 ### Printen op de DYMO LabelWriter 450
 
 - Er is geen DYMO-software of SDK gebruikt. Het label gaat via het gewone printvenster van de browser.
-- De pagina zet zelf `@page { size: 101mm 54mm; margin: 0 }`.
+- De pagina zet zelf `@page { size: 54mm 101mm; margin: 0 }`: **staand**, want de rol gaat met de korte kant eerst de printer in en de driver draait een liggende pagina niet. Het label (101 × 54) staat een kwartslag gedraaid op die pagina (`.oc-label-page`, `.oc-label-turn`). Het gedraaide deel heeft bewust geen `overflow: hidden`: daarmee verkleinde Chrome alles tot 67%.
+- Marges op het label: boven 4, rechts 4,5, onder 4,5 en links 6,5 mm, omdat de printer de eerste 5,4 mm aan het linkeruiteinde niet bereikt en de rol na opnieuw laden een millimeter verschuift. Getest op een echte LabelWriter 450 op 12 november 2026.
 - Kies eenmalig in het printvenster:
   - de DYMO LabelWriter 450
   - papier *99014 Shipping*
-  - liggend
   - schaal 100% en geen marges
 - Op een vaste inpaktafel kun je Chrome starten met `--kiosk-printing`. Dan print hij zonder venster op de standaardprinter. Dit is niet ingesteld of getest.
 - **Sinds 7 december 2026:** inpakkers op hun telefoon sturen de labels naar het **printstation**, de laptop met de DYMO. Zie [`printstation.md`](printstation.md).

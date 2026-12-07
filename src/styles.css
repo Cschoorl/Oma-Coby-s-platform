@@ -122,8 +122,9 @@ body {
   body.oc-labels-printing { background: #fff; min-height: 0; }
   body.oc-labels-printing > *:not(#oc-labels) { display: none !important; }
   body.oc-labels-printing #oc-labels { display: block; }
-  body.oc-labels-printing .oc-label { break-after: page; page-break-after: always; }
-  body.oc-labels-printing .oc-label:last-child { break-after: auto; page-break-after: auto; }
+  body.oc-labels-printing .oc-label-page { position: relative; overflow: hidden; break-after: page; page-break-after: always; }
+  body.oc-labels-printing .oc-label-page:last-child { break-after: auto; page-break-after: auto; }
+  body.oc-labels-printing .oc-label-turn { position: absolute; top: 0; left: 0; transform-origin: top left; }
 }
 
 /* Zijpaneel schuift kort in; uit bij "minder beweging". */

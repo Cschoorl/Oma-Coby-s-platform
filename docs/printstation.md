@@ -36,7 +36,9 @@ De pagina Printstation laat de stappen zien, voor Windows en voor Mac. In het ko
 1. DYMO Connect for Desktop installeren (gratis, dymo.com) en de DYMO met USB aansluiten. De 450-serie
    wordt nog ondersteund op Windows 10 en hoger en macOS 14 en hoger. Geen Chromebook, iPad of
    Windows-laptop met ARM-processor (Snapdragon, "Copilot+ pc"): daar werkt de 450 niet goed.
-2. Het papier op **99014** zetten (54 × 101 mm, liggend).
+2. Het papier op **99014 Shipping** zetten (54 × 101 mm). Verder niets instellen: het dashboard maakt elke
+   pagina zelf staand (54 × 101) met het label een kwartslag gedraaid, zodat de rol er goed uitkomt zonder
+   dat iemand "liggend" hoeft te kiezen. Dat is op 12 november 2026 op een echte LabelWriter 450 getest.
 3. Het **startbestand** downloaden (Windows: `Printstation Oma Coby.bat`; Mac: één regel voor Terminal
    die een start-icoon op het bureaublad maakt). Dat bestand maakt de DYMO de standaardprinter en opent de
    pagina in een eigen Chrome-venster met `--kiosk-printing`: dan print Chrome zonder printvenster.
@@ -86,11 +88,21 @@ testcode dat telt wat er geprint zou zijn:
 - *Labels (8)* van een leverdag → 4 opdrachten, in één keer geprint als 8 labels in routevolgorde.
 - Station uit → badge *~ uit*, labels *in de wachtrij* → station aan → ze worden alsnog geprint.
 - Bouw (`npm run build`) zonder fouten.
+- De printuitvoer zelf, zoals de printknop hem maakt, door headless Chrome als PDF laten maken: twee pagina's
+  van precies 54 × 101 mm (153,1 × 286,1 pt), het label gedraaid en op ware grootte, niets afgesneden. Dat is
+  dezelfde controle die op 12 november klopte met de echte print.
+
+**Wel al op een echte DYMO getest (12 november 2026, op een Mac met DYMO Connect):** het label zelf. Daar
+bleek dat een liggende pagina half uit de printer komt (de rol gaat met de korte kant eerst) en dat Chrome
+het label verkleinde. Sindsdien is elke pagina staand met het label gedraaid, zonder `overflow: hidden` op het
+gedraaide deel, en houdt het label 6,5 mm vrij aan het linkeruiteinde (de printer kan de eerste 5,4 mm daar
+niet bereiken) en 4 tot 4,5 mm aan de andere randen. Die aanpassing was op 26 november in een stash blijven
+hangen en zit nu in deze branch. Papier in de driver: "99014 Shipping" (`w154h286.2` op de Mac).
 
 Nog niet getest, omdat laptop en printer er nog niet zijn:
 
-- **De echte DYMO LabelWriter 450**: pakt de driver het formaat 99014 goed op, staat alles recht, snijdt
-  hij niets af? Eerst het testlabel, dan één order.
+- **Deze versie op de echte DYMO**: het testlabel en daarna één order, om te zien dat het label nog steeds
+  recht en op maat uit de printer komt.
 - **Het startbestand** op een echte Windows-laptop en op een Mac: vindt het Chrome of Edge, wordt de DYMO
   de standaardprinter, print Chrome echt zonder venster? `--kiosk-printing` is een onofficiële optie van
   Chrome die soms kuren heeft; lukt het niet, dan is de volgende stap printen via DYMO's eigen printdienst

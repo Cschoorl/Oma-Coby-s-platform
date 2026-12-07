@@ -9,7 +9,8 @@ import { routeKey } from "../routes/routeUtils";
 
 /*
  * Box labels for the DYMO LabelWriter 450: one label per box, printed through the browser's own
- * print dialog. Each label is one page of exactly LABEL_SIZE, so the printer cuts nothing off.
+ * print dialog. The roll feeds short edge first, so each page is portrait (54 × 101 mm) and the
+ * label is turned a quarter on it; neither the driver nor the browser rotates a landscape page.
  * Thermal print: black on white only, no greys, big type.
  */
 
@@ -85,6 +86,9 @@ const kindText: Record<BoxKind, string> = { met: "MET krenten", zonder: "ZONDER 
 /**
  * One label at real size. MET has a black outline, ZONDER is inverted (white on black),
  * so the two are told apart from across the table.
+ * The printer can't reach the first 5.4 mm of the left end (about 1.5 mm on the other edges),
+ * hence the wider left padding. The roll also sits a millimetre or two differently after reloading,
+ * so the other edges keep 4 mm or more.
  */
 export function DymoLabel({ label }: { label: LabelData }) {
   const { box } = label;
@@ -92,7 +96,7 @@ export function DymoLabel({ label }: { label: LabelData }) {
   return (
     <div
       className="oc-label flex flex-col overflow-hidden bg-white font-sans text-black"
-      style={{ width: `${LABEL_SIZE.widthMm}mm`, height: `${LABEL_SIZE.heightMm}mm`, padding: "2.5mm 3mm" }}
+      style={{ width: `${LABEL_SIZE.widthMm}mm`, height: `${LABEL_SIZE.heightMm}mm`, padding: "4mm 4.5mm 4.5mm 6.5mm" }}
     >
       <div className="flex items-start justify-between gap-[2mm]">
         <div className="min-w-0">
@@ -109,19 +113,19 @@ export function DymoLabel({ label }: { label: LabelData }) {
           </p>
         </div>
         <div className="shrink-0 text-right leading-none">
-          <p className="font-bold uppercase tracking-[0.1em]" style={{ fontSize: "2.3mm" }}>
+          <p className="font-bold uppercase tracking-[0.1em]" style={{ fontSize: "2.8mm" }}>
             Doos
           </p>
-          <p className="font-serif font-bold tabular-nums" style={{ fontSize: "7.5mm" }}>
+          <p className="font-serif font-bold tabular-nums" style={{ fontSize: "11mm" }}>
             {box.number}
-            <span style={{ fontSize: "4.2mm" }}>/{box.total}</span>
+            <span style={{ fontSize: "5.5mm" }}>/{box.total}</span>
           </p>
         </div>
       </div>
 
       <div
         className={`mt-auto flex items-center gap-[3mm] rounded-[1.2mm] px-[2.5mm] ${zonder ? "bg-black text-white" : "border-[0.6mm] border-black"}`}
-        style={{ height: "15mm", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}
+        style={{ height: "13mm", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}
       >
         <span className="font-serif font-bold tabular-nums leading-none" style={{ fontSize: "11mm" }}>
           {box.count}
@@ -171,17 +175,27 @@ export async function printLabels(labels: LabelData[]): Promise<void> {
     document.body.appendChild(host);
     root = createRoot(host);
   }
+  // The turned element itself must not clip (no overflow: hidden): Chrome then measures it unturned,
+  // sees it stick out of the page and shrinks every label to 67%.
   flushSync(() =>
     root!.render(
       <>
         {labels.map((l) => (
-          <DymoLabel key={`${l.orderId}-${l.box.number}`} label={l} />
+          <div
+            key={`${l.orderId}-${l.box.number}`}
+            className="oc-label-page"
+            style={{ width: `${LABEL_SIZE.heightMm}mm`, height: `${LABEL_SIZE.widthMm}mm` }}
+          >
+            <div className="oc-label-turn" style={{ transform: `translateX(${LABEL_SIZE.heightMm}mm) rotate(90deg)` }}>
+              <DymoLabel label={l} />
+            </div>
+          </div>
         ))}
       </>
     )
   );
   const page = document.createElement("style");
-  page.textContent = `@page { size: ${LABEL_SIZE.widthMm}mm ${LABEL_SIZE.heightMm}mm; margin: 0; }`;
+  page.textContent = `@page { size: ${LABEL_SIZE.heightMm}mm ${LABEL_SIZE.widthMm}mm; margin: 0; }`;
   document.head.appendChild(page);
   document.body.classList.add("oc-labels-printing");
   // The label fonts must be there before the dialog takes its snapshot.

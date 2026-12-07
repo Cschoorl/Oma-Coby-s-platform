@@ -126,7 +126,7 @@ export function LabelPanel({ state, order, onClose, station }: { state: Dashboar
         </label>
       )}
       <p className="text-[11px] text-muted">
-        {station ? "Hier printen? " : ""}Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm), liggend, schaal 100%.
+        {station ? "Hier printen? " : ""}Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm, "99014 Shipping"), schaal 100%.
       </p>
     </section>
   );

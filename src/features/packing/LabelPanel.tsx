@@ -192,8 +192,9 @@ function LabelPreview({ children }: { children: React.ReactNode }) {
   return (
     <div ref={wrap} className="w-full" aria-hidden="true">
       <p className={`mb-1 ${fieldLabel}`}>Voorbeeld doos 1</p>
-      <div style={{ height: heightPx * scale }}>
-        <div className="origin-top-left rounded-[3px] shadow-zacht ring-1 ring-lijn-2" style={{ transform: `scale(${scale})`, width: "max-content" }}>
+      {/* Absolute, so the label at full size does not push the card (and the page on a phone) wider before it is scaled. */}
+      <div className="relative" style={{ height: heightPx * scale }}>
+        <div className="absolute left-0 top-0 origin-top-left rounded-[3px] shadow-zacht ring-1 ring-lijn-2" style={{ transform: `scale(${scale})`, width: "max-content" }}>
           {children}
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type Session } from "../../data/backend";
+import { isDelivery } from "../routes/routeUtils";
 import type { DashboardState, PackingPart, PackingState } from "../../types/dashboard";
 import { emptyPacking } from "../../types/dashboard";
 import { patches } from "../../lib/patches";
@@ -484,7 +485,7 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
         <div className="min-w-0">
           <p className={`truncate font-bold ${done ? "text-muted" : "text-krent"}`}>{order.locationName || order.contactPerson}</p>
           <p className="mt-0.5 text-xs text-muted">{meta.join(" · ")}</p>
-          {order.category !== "popup" ? <DeliveryContactLine className="mt-1" contact={deliveryContact(order, state.meta[order.id])} /> : null}
+          {order.category !== "popup" || isDelivery(order) ? <DeliveryContactLine className="mt-1" contact={deliveryContact(order, state.meta[order.id])} /> : null}
         </div>
         {/* Room for the "Ingepakt!" sticker, so it does not cover the badges. */}
         <div className={`flex shrink-0 flex-wrap items-center justify-end gap-1.5 ${done ? "pr-36" : ""}`}>

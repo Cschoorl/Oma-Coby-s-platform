@@ -2,7 +2,7 @@ import { ROUTE_START_TIMES } from "../../config";
 import type { DashboardState } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { effectiveCourier } from "../../utils/orderUtils";
-import { courierRuns, defaultStart, isRouteStale, orderPart, runRoute, toHhmm, toMinutes } from "../routes/routeUtils";
+import { courierRuns, defaultStart, isDelivery, isRouteStale, orderPart, runRoute, toHhmm, toMinutes } from "../routes/routeUtils";
 
 /*
  * Inpakken › "Klaar vóór": how much has to be packed by which time on a delivery day.
@@ -45,7 +45,7 @@ function validTime(text: string | undefined): string {
 /** When one order has to be packed, and why that time. */
 export function orderDeadline(state: DashboardState, order: Order): { time: string; source: DeadlineSource; courier: string } {
   const partStart = ROUTE_START_TIMES[orderPart(order)] ?? ROUTE_START_TIMES[""];
-  if (order.category === "popup") return { time: validTime(order.plannedTime) || ROUTE_START_TIMES[""], source: "popup", courier: "" };
+  if (order.category === "popup" && !isDelivery(order)) return { time: validTime(order.plannedTime) || ROUTE_START_TIMES[""], source: "popup", courier: "" };
   if (order.fulfilment === "afhalen") {
     const inMoment = (order.deliveryMoment ?? "").match(/\d{1,2}[:.]\d{2}/)?.[0];
     return { time: validTime(order.plannedTime) || validTime(inMoment) || partStart, source: "afhalen", courier: "" };

@@ -54,7 +54,8 @@ const NAV: NavItem[] = [
     path: "/kosten",
     label: "Kosten",
     description: "Bon declareren en de status volgen; beheer keurt goed en betaalt uit.",
-    roles: ["beheer", "bezorger"],
+    // Every volunteer can hand in a receipt (Mark, 7 december): the script allowed inpakkers already.
+    roles: ["beheer", "inpakker", "bezorger"],
     // Volunteers only hand in receipts; beheer also approves and pays.
     asVolunteer: { label: "Kosten indienen", description: "Maak een foto van je bon, dien hem in en volg de status." }
   },

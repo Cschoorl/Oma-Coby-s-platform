@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { RosterShift, Volunteer } from "../../types/dashboard";
 import { Avatar } from "../../components/Avatar";
-import { Help, Tag, chipButton, tagClass, taskTag, ConfirmPanel, CopyButton, EmptyState, Icon, Segmented, fieldLabel, formatNumber, ghostButton, inputClass, primaryButton, secondaryButton, textAction, toast } from "../../components/ui";
+import { Badge, Help, Tag, chipButton, tagClass, taskTag, ConfirmPanel, CopyButton, EmptyState, Icon, Segmented, fieldLabel, formatNumber, ghostButton, inputClass, primaryButton, secondaryButton, textAction, toast } from "../../components/ui";
 import type { Planner } from "./planner";
 import type { DayDemand } from "./demand";
 import { canDo, hintsFor, laneKey, laneLabel, minutes, nameKey, parseTime, plannedDays, timeRange, type Lane, type RosterDay } from "./roster";
@@ -42,7 +42,7 @@ export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes:
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid content-start">
-        <DaySummary demand={demand} lanes={lanes} p={p} />
+        <DaySummary date={day.iso} demand={demand} lanes={lanes} p={p} />
         <p className={fieldLabel}>Diensten</p>
         {lanes.length === 0 ? <p className="py-3 text-sm text-muted">Op deze dag zijn er geen diensten.</p> : null}
         {lanes.map((lane, i) => (
@@ -425,8 +425,12 @@ function PoolRow({ name, person, lanes, p }: { name: string; person?: Volunteer;
   );
 }
 
-/** The day at a glance: what the orders are, and how the people match (planningscall 1 december). */
-function DaySummary({ demand, lanes, p }: { demand: DayDemand; lanes: Lane[]; p: Planner }) {
+/**
+ * The day at a glance: what the orders are, and how the people match (planningscall 1 december). The number of
+ * orders opens the list behind it, each with a link to the order on Bestellingen (Raquel, 7 december).
+ */
+function DaySummary({ date, demand, lanes, p }: { date: string; demand: DayDemand; lanes: Lane[]; p: Planner }) {
+  const [open, setOpen] = useState(false);
   const staff = (role: "autokoerier" | "inpakken") => {
     const mine = lanes.filter((l) => l.role === role && l.option);
     return {
@@ -456,12 +460,52 @@ function DaySummary({ demand, lanes, p }: { demand: DayDemand; lanes: Lane[]; p:
   );
   const match = (s: { signedUp: number }) => `${s.signedUp} aangemeld`;
   const short = (s: { needed: number; signedUp: number }) => Math.max(0, s.needed - s.signedUp);
+  const lines = open ? p.dayOrders(date) : [];
   return (
-    <dl className="mb-5 grid grid-cols-2 gap-x-6 gap-y-3 border-b border-lijn pb-4 sm:grid-cols-4">
-      {cell("Bestellingen", String(demand.orders), `${formatNumber(demand.pieces)} oliebollen · ${demand.deliveries} bezorgen`)}
-      {cell("Specials", String(demand.specials), demand.specials ? "elk een eigen bezorger" : "geen bijzondere")}
-      {cell("Bezorgers", `${couriers.planned} / ${couriers.needed}`, match(couriers), short(couriers))}
-      {cell("Inpakkers", `${packers.planned} / ${packers.needed}`, match(packers), short(packers))}
-    </dl>
+    <div className="mb-5 border-b border-lijn pb-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+        <div>
+          <dt className={fieldLabel}>Bestellingen</dt>
+          <dd className="mt-0.5">
+            <button
+              type="button"
+              className="inline-flex items-baseline gap-1.5 rounded-md font-serif text-2xl font-bold tabular-nums leading-tight text-krent underline-offset-4 hover:underline"
+              aria-expanded={open}
+              aria-controls={`bestellingen-${date}`}
+              title={open ? "Verberg de bestellingen van deze dag" : "Welke bestellingen zijn dit?"}
+              onClick={() => setOpen(!open)}
+            >
+              {demand.orders}
+              <span className="font-sans text-xs font-bold text-oliebol" aria-hidden="true">
+                {open ? "▲" : "▼"}
+              </span>
+            </button>
+          </dd>
+          <dd className="text-xs text-muted">{`${formatNumber(demand.pieces)} oliebollen · ${demand.deliveries} bezorgen`}</dd>
+        </div>
+        {cell("Specials", String(demand.specials), demand.specials ? "elk een eigen bezorger" : "geen bijzondere")}
+        {cell("Bezorgers", `${couriers.planned} / ${couriers.needed}`, match(couriers), short(couriers))}
+        {cell("Inpakkers", `${packers.planned} / ${packers.needed}`, match(packers), short(packers))}
+      </dl>
+      {open ? (
+        <ul id={`bestellingen-${date}`} className="mt-3 grid gap-px rounded-md bg-lijn" aria-label="Bestellingen van deze dag">
+          {lines.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-papier px-3 py-2 text-sm first:rounded-t-md last:rounded-b-md">
+              <a className="min-w-[140px] flex-1 font-bold text-krent underline-offset-4 hover:underline" href={`#/orders?order=${encodeURIComponent(l.id)}`} title={`Open ${l.id} op Bestellingen`}>
+                {l.name}
+              </a>
+              <span className="w-24 text-right tabular-nums text-krent">{formatNumber(l.pieces)} bollen</span>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Badge tone={l.delivery ? "neutral" : "zacht"}>{l.delivery ? "Bezorgen" : l.popup ? "Gaat mee" : "Afhalen"}</Badge>
+                {l.popup ? <Badge tone="aandacht">Pop-upvoorraad</Badge> : null}
+                {l.special ? <Tag>✦ Special</Tag> : null}
+              </span>
+              <span className="text-xs tabular-nums text-muted">{l.time}</span>
+              {l.delivery ? <span className={`text-xs ${l.courier ? "text-krent" : "text-gouwe-ink"}`}>{l.courier ? `bezorger: ${l.courier}` : "nog geen bezorger"}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

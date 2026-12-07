@@ -1303,7 +1303,7 @@ function dutchDate_(value, seasonYear) {
 
 function logPacking_(orderId, action, name) {
   const order = findOrder_(orderId) || {};
-  sheet_('packlog').appendRow([now_(), String(orderId), String(order.locatie_naam || order.contactpersoon || ''), action, name,
+  sheet_('packlog').appendRow([now_(), String(orderId), plainText_(String(order.locatie_naam || order.contactpersoon || '')), action, name,
     num_(order.oliebollen_met_krenten), num_(order.oliebollen_zonder_krenten)]);
 }
 
@@ -1578,6 +1578,16 @@ function readTab_(tab) {
   });
 }
 
+/**
+ * Tekst gaat de Sheet in zoals iemand hem typte. Een cel die met =, + of - begint leest Sheets als formule
+ * of getal: zo werd het telefoonnummer "+31 6 42662727" #ERROR! (Mark, 7 december). Een apostrof ervoor
+ * houdt het tekst; die is in de Sheet onzichtbaar en komt bij het lezen niet terug. Getallen, datums en
+ * ja/nee laat dit met rust.
+ */
+function plainText_(v) {
+  return typeof v === 'string' && /^[=+\-]/.test(v) ? "'" + v : v;
+}
+
 /** Returns a row handle for the first-column key, creating the row when missing. Call inside withLock_. */
 function findOrCreate_(tab, key) {
   const id = String(key || '').trim();
@@ -1612,7 +1622,7 @@ function findOrCreate_(tab, key) {
       Object.keys(update).forEach(function (field) {
         const col = headers.indexOf(field);
         if (col !== -1) {
-          row[col - from] = update[field];
+          row[col - from] = plainText_(update[field]);
           values[rowIndex][col] = update[field];
           current[field] = update[field];
         }
@@ -1684,7 +1694,7 @@ function bijFormulier() {
 function appendObject_(tab, obj) {
   const sheet = sheet_(tab);
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-  sheet.appendRow(headers.map(function (h) { return obj[h] !== undefined ? obj[h] : ''; }));
+  sheet.appendRow(headers.map(function (h) { return plainText_(obj[h] !== undefined ? obj[h] : ''); }));
 }
 
 /** Like findOrCreate_, but the row must exist. Call inside withLock_. */
@@ -3400,7 +3410,7 @@ Object.assign(HANDLERS, {
             const p = u.to.split('-').map(Number);
             value = new Date(p[0], p[1] - 1, p[2]);
           }
-          sheet.getRange(r, c).setValue(value);
+          sheet.getRange(r, c).setValue(plainText_(value));
         });
         // Columns derived from the edited ones, unless they hold a formula.
         const keep = function (c) { return c && !sheet.getRange(r, c).getFormula(); };
@@ -3468,7 +3478,8 @@ Object.assign(HANDLERS, {
     if (met + zonder === 0) throw new Error('Vul in hoeveel oliebollen.');
     const date = checkEditValue_('deliveryDate', body.deliveryDate);
     checkEditValue_('email', body.email);
-    const fulfilment = type === 'Pop-up' ? 'afhalen' : checkEditValue_('fulfilment', body.fulfilment || 'bezorgen');
+    // Pop-upvoorraad wordt meestal opgehaald; wordt hij naar de pop-up gebracht, dan met adres en contact (Mark, 7 december).
+    const fulfilment = checkEditValue_('fulfilment', body.fulfilment || (type === 'Pop-up' ? 'afhalen' : 'bezorgen'));
 
     return withLock_(function () {
       const sheet = ss_().getSheetByName(CONFIG.ORDERS_SHEET);
@@ -3515,7 +3526,7 @@ Object.assign(HANDLERS, {
       const row = headers.map(function () { return ''; });
       Object.keys(cells).forEach(function (field) {
         const c = col(field);
-        if (c !== -1) row[c] = cells[field];
+        if (c !== -1) row[c] = plainText_(cells[field]);
       });
       if (col('order_id') === -1 || col('type_klant') === -1) throw new Error('De kolommen Unique ID en Type moeten in ' + CONFIG.ORDERS_SHEET + ' staan.');
       sheet.appendRow(row);
@@ -3694,8 +3705,7 @@ Object.assign(HANDLERS, {
       const id = 'B' + Utilities.getUuid().slice(0, 8);
       // De opmerking voor de bakker die in het bericht meeging (hooguit 500 tekens).
       const typed = String(body.note || '').trim().slice(0, 500);
-      // Een opmerking die met = of + begint blijft tekst, geen formule.
-      const note = /^[=+]/.test(typed) ? "'" + typed : typed;
+      const note = plainText_(typed);
       const values = { id: id, leverdatum: date, met: met, zonder: zonder, totaal: met + zonder, kanaal: channel, door: name, verzonden_op: now_(), opmerking: note };
       sheet.appendRow(TABS.bakeShares[1].map(function (h) { return values[h]; }));
       return bump_();
@@ -3765,8 +3775,7 @@ Object.assign(HANDLERS, {
     const neededMet = body.neededWithRaisins === undefined || body.neededWithRaisins === '' ? '' : checkEditValue_('withRaisins', body.neededWithRaisins);
     const neededZonder = body.neededWithoutRaisins === undefined || body.neededWithoutRaisins === '' ? '' : checkEditValue_('withoutRaisins', body.neededWithoutRaisins);
     const typed = String(body.note || '').trim().slice(0, 500);
-      // Een opmerking die met = of + begint blijft tekst, geen formule.
-      const note = /^[=+]/.test(typed) ? "'" + typed : typed;
+      const note = plainText_(typed);
     return withLock_(function () {
       migrateBaked_();
       const latest = readBakeApprovals_().filter(function (a) { return a.date === date; })[0];
@@ -4338,7 +4347,7 @@ Object.assign(HANDLERS, {
       };
       // Columns someone added to the tab by hand keep what is in them.
       const old = at === -1 ? [] : table.values[at];
-      const row = table.headers.map(function (h, i) { return values[h] !== undefined ? values[h] : (old[i] === undefined ? '' : old[i]); });
+      const row = table.headers.map(function (h, i) { return plainText_(values[h] !== undefined ? values[h] : (old[i] === undefined ? '' : old[i])); });
       if (at === -1) table.sheet.appendRow(row);
       else table.sheet.getRange(at + 1, 1, 1, row.length).setValues([row]);
       sortRoster_(table);
@@ -4654,7 +4663,7 @@ Object.assign(HANDLERS, {
         if (at === -1) return;
         const note = String(table.values[at][col] || '').trim();
         if (/\[ingelicht/i.test(note)) return;
-        table.sheet.getRange(at + 1, col + 1).setValue((note ? note + ' ' : '') + tag);
+        table.sheet.getRange(at + 1, col + 1).setValue(plainText_((note ? note + ' ' : '') + tag));
       });
       return bump_();
     });

@@ -73,9 +73,18 @@ export function findVolunteer(volunteers: Volunteer[], name: string): Volunteer 
   return volunteers.find((v) => v.name.trim().toLowerCase() === key);
 }
 
-/** Orders that go out for delivery on a day (pickups and pop-up stock excluded). */
+/**
+ * Goes out with a courier: a delivery, and pop-up stock that is brought to the pop-up (Mark, 7 december).
+ * Pop-up stock is usually taken along by whoever runs the pop-up; it only counts as a delivery once it has
+ * an address (a Sheet row without "Afhalen/Bezorgen" reads as bezorgen, so the address decides).
+ */
+export function isDelivery(o: Order): boolean {
+  return o.fulfilment === "bezorgen" && (o.category !== "popup" || o.address.trim() !== "");
+}
+
+/** Orders that go out for delivery on a day (pickups, and pop-up stock without an address, excluded). */
 export function deliveryOrders(state: DashboardState, date: string): Order[] {
-  return state.orders.filter((o) => o.deliveryDate === date && o.fulfilment === "bezorgen" && o.category !== "popup");
+  return state.orders.filter((o) => o.deliveryDate === date && isDelivery(o));
 }
 
 /** Stops in the optimised order when a route was computed, otherwise by planned time. */

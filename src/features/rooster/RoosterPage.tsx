@@ -10,6 +10,10 @@ import { dayKey } from "../../utils/staffing";
 import { planningDays } from "../volunteers/availability";
 import { PersonDetails, PersonHeader, TaskDot } from "../volunteers/PlanningViews";
 import { DayPlanner } from "./DayPlanner";
+import type { Order } from "../../types/order";
+import { deliveryOrders, isDelivery } from "../routes/routeUtils";
+import { specialsOf } from "../routes/specials";
+import { effectiveCourier } from "../../utils/orderUtils";
 import type { Drag, LaneDemand, Message, Planner } from "./planner";
 import { LANE_NAMES, canDo, hintsFor, laneKey, lanesOn, moveShift, nameKey, newShift, people, plannedDays, rosterDays, shiftsOf, timeRange, weeksOf, type Lane, type RosterDay } from "./roster";
 import { demandOn, describeDemand } from "./demand";
@@ -175,6 +179,24 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     setNeeded: (entries: NeededInput[]) => act(() => backend.setNeeded(session, entries), patches.needed(entries)),
     openPerson: setOpenName,
     dayDemand: (date) => demandByDay.get(date) ?? demandOn(state, date),
+    dayOrders: (date) => {
+      const specials = specialsOf(deliveryOrders(state, date), state.business ?? []);
+      // Deliveries first, in the order of the clock; then what is picked up or goes along to a pop-up.
+      const clock = (o: Order) => o.deliveryMoment?.match(/\d{1,2}[:.]\d{2}/)?.[0].padStart(5, "0") ?? o.plannedTime.padStart(5, "0");
+      return state.orders
+        .filter((o) => o.deliveryDate === date)
+        .sort((a, b) => Number(!isDelivery(a)) - Number(!isDelivery(b)) || clock(a).localeCompare(clock(b)) || (a.locationName || a.contactPerson).localeCompare(b.locationName || b.contactPerson, "nl"))
+        .map((o) => ({
+          id: o.id,
+          name: o.locationName || o.contactPerson || o.id,
+          pieces: o.withRaisins + o.withoutRaisins,
+          delivery: isDelivery(o),
+          popup: o.category === "popup",
+          time: o.deliveryMoment || o.plannedTime || "",
+          courier: isDelivery(o) ? effectiveCourier(o, state.meta[o.id]) : "",
+          special: specials.has(o.id)
+        }));
+    },
     demand: laneDemand,
     signedUp: (lane) => persons.filter((v) => canDo(v, lane)).length,
     briefing: (name, date) => {

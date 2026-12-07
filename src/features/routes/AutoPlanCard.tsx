@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { RosterShiftInput } from "../../types/dashboard";
+import { missingShift } from "./rosterSync";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState } from "../../types/dashboard";
 import type { Order } from "../../types/order";
@@ -21,6 +23,8 @@ interface AutoPlanCardProps {
   run: (change: () => Promise<unknown>) => Promise<void>;
   /** After applying: calculate the real routes with Google Maps, trip by trip. */
   onApplied: (trips: Array<{ courier: string; part: string; startTime: string; endAddress: string; orders: Order[] }>) => Promise<void>;
+  /** Couriers of the proposal who are not on the Rooster yet: the shifts that put them there (Raquel, 7 december). */
+  onPlanned?: (shifts: RosterShiftInput[]) => void;
   isDemo: boolean;
 }
 
@@ -28,7 +32,7 @@ interface AutoPlanCardProps {
  * Makes a proposal for who delivers what: by the dagdeel people signed up for as autokoerier, the
  * time per stop, every trip starting at the loods and the last trip ending near home.
  */
-export function AutoPlanCard({ state, session, date, orders, fixedIds = [], apart = 0, run, onApplied, isDemo }: AutoPlanCardProps) {
+export function AutoPlanCard({ state, session, date, orders, fixedIds = [], apart = 0, run, onApplied, onPlanned, isDemo }: AutoPlanCardProps) {
   const [keepManual, setKeepManual] = useState(true);
   const [perStop, setPerStop] = useState(PLANNING.minutesPerStop);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -68,6 +72,14 @@ export function AutoPlanCard({ state, session, date, orders, fixedIds = [], apar
     try {
       const assignments = plan.runs.flatMap((r) => r.stops.map((s) => ({ orderId: s.order.id, courier: r.courier }))).filter((a) => effectiveCourier(orders.find((o) => o.id === a.orderId)!, state.meta[a.orderId]) !== a.courier);
       if (assignments.length > 0) await run(() => backend.assignCouriers(session, assignments));
+      // Whoever drives stands on the Rooster for bezorgen that dagdeel.
+      const added: RosterShiftInput[] = [];
+      for (const r of plan.runs) {
+        if (r.stops.length === 0) continue;
+        const shift = missingShift({ ...state, roster: [...(state.roster ?? []), ...added.map((s) => ({ ...s, by: session.name, at: "" }))] }, date, r.courier, r.part);
+        if (shift) added.push(shift);
+      }
+      if (added.length > 0) onPlanned?.(added);
       const trips = plan.runs.map((r) => ({
         courier: r.courier,
         part: r.part,

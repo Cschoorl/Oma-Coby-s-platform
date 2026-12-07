@@ -42,15 +42,15 @@ export function StatusMark({ status, quiet = false, words = false }: { status: S
   );
 }
 
-/** What the marks mean, under the week. */
-export function StatusLegend() {
+/** What the marks mean, under the week; on Routes the flag reads "definitief (route gestuurd)". */
+export function StatusLegend({ final = "definitief" }: { final?: string }) {
   return (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
       <span className="inline-flex items-center gap-1">
         <span className="text-gouwe-ink"><Mark kind="horn" /></span> ingelicht
       </span>
       <span className="inline-flex items-center gap-1">
-        <span className="text-kerst"><Mark kind="flag" /></span> definitief
+        <span className="text-kerst"><Mark kind="flag" /></span> {final}
       </span>
       <span>geen teken: nog niet ingelicht</span>
     </p>

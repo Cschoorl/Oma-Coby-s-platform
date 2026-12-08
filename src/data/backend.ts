@@ -14,6 +14,7 @@ import type {
   DeliveryState,
   DashboardState,
   NeededInput,
+  BarTimesInput,
   RosterShift,
   RosterShiftInput,
   OrderMeta,
@@ -34,6 +35,7 @@ import type { PublicWall, WallEntry, WallEntryPatch } from "../types/wallOfFame"
 import { BAR_EVENTS, BUSINESS_DEFAULTS, PARTYPOT_GOAL, isoDayLabel } from "../config";
 import { areaFor, businessToOrder, businessTotals, chosenPackage, cleanBusinessInput, donationOnly, emptyBusinessInput, momentLabel, validateBusiness, validateBusinessBeheer } from "../features/business/business";
 import { mapSheetRowsToOrders } from "./googleSheetAdapter";
+import { withBarTimes, withNeeded } from "../lib/agendaEdits";
 import { repairCounts, repairVolunteer } from "../lib/volunteerDays";
 import { loadOrders } from "./ordersSource";
 import { applyOrderEdits, orderFieldValue, type OrderField, type OrderFieldChange } from "../lib/orderChanges";
@@ -305,6 +307,8 @@ export interface Backend {
   removeShift(session: Session, id: string): Promise<SavedVersion | void>;
   /** Beheer › Rooster: how many people a shift needs, for one or more days at once. */
   setNeeded(session: Session, entries: NeededInput[]): Promise<SavedVersion | void>;
+  /** Beheer › Rooster: the helpers' time and the event's own time of one bar event. */
+  setBarTimes(session: Session, input: BarTimesInput): Promise<SavedVersion | void>;
   /** Beheer › Rooster: mails everyone who is planned and has not heard yet, and sets them on ingelicht. */
   /** With `ids`: only for those shifts (one person); without: everyone who has not heard yet. */
   notifyPlanned(session: Session, ids?: string[]): Promise<NotifyResult>;
@@ -662,6 +666,17 @@ function createAppsScriptBackend(url: string): Backend {
     },
     async setNeeded(session, entries) {
       return call<SavedVersion>("setNeeded", withSession(session, { entries }));
+    },
+    async setBarTimes(session, input) {
+      try {
+        return await call<SavedVersion>("setBarTimes", withSession(session, { ...input }));
+      } catch (err) {
+        // An older Code.gs does not know this action yet.
+        if (err instanceof Error && err.message.startsWith("Onbekende actie")) {
+          throw new Error("Tijden opslaan kan pas als het nieuwe script in Apps Script staat. Plak de nieuwste Code.gs en kies Implementeren → Implementaties beheren → Nieuwe versie.");
+        }
+        throw err;
+      }
     }
   };
 }
@@ -1791,10 +1806,13 @@ function createDemoBackend(notice?: string): Backend {
       await delay(150);
       if (!entries.every((e) => Number.isInteger(e.needed) && e.needed >= 0 && e.needed <= 99)) throw new Error("Vul een heel aantal van 0 tot 99 in.");
       mutate((store) => {
-        store.agenda = [
-          ...(store.agenda ?? []).filter((a) => !entries.some((e) => e.date === a.date && e.role === a.role && e.part === a.part)),
-          ...entries.map((e) => ({ ...e, time: "", location: "" }))
-        ];
+        store.agenda = withNeeded(store.agenda ?? [], entries);
+      });
+    },
+    async setBarTimes(_session, input) {
+      await delay(150);
+      mutate((store) => {
+        store.agenda = withBarTimes(store.agenda ?? [], input);
       });
     }
   };

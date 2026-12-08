@@ -133,8 +133,11 @@ export function StatsPage({ state }: { state: DashboardState }) {
   const oudjes = oudjesFor(seasonOliebollen);
 
   function openShare() {
-    // Compared with the same period last season, like the numbers at the top of this page.
-    const previous = pastSeasons[0] ? { year: pastSeasons[0].year, now: now.oliebollen, then: last.oliebollen } : undefined;
+    // Compared with the same period last season, like the numbers at the top of this page; the card falls back to the
+    // whole of last season when nothing was in yet around this date (like "heel 2025" under the numbers).
+    const previous = pastSeasons[0]
+      ? { year: pastSeasons[0].year, now: now.oliebollen, then: last.oliebollen, whole: cumulativeUpTo(pastSeasons[0], 0, "oliebollen") }
+      : undefined;
     setSharing({ date: todayIso(), oliebollen: seasonOliebollen, previous });
   }
 

@@ -14,7 +14,7 @@ const until = (range: string) => range.replace("–", " tot ");
 const deliveryText = `ca. ${SHIFT_TIMES.autokoerier.ochtend.split("–")[0]} tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}: 's ochtends tot ${SHIFT_TIMES.autokoerier.ochtend.split("–")[1]}, 's middags tot ${SHIFT_TIMES.autokoerier.middag.split("–")[1]}`;
 
 import { EMAIL_PATTERN as EMAIL, useEmailCheck } from "../../lib/emailCheck";
-import { answersFromSaved, emptyAnswers, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
+import { answersFromSaved, emptyAnswers, eventLines, eventOn, labelQuietDays, neediestFor, optionPart, optionsFor, partTimeOn, partsOnDay, quietDays, seasonDays, toRoles, type Answers, type Part } from "./signupFlow";
 
 /*
  * The signup as a conversation with Oma Coby. She introduces herself, asks one thing at a time,
@@ -251,7 +251,7 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
     days: {
       say: [
         barOnly(a)
-          ? "De Oliebollenbar staat op een paar evenementen en pick-ups. Bij elk zie je hoe laat ik je nodig heb, inclusief opbouwen en opruimen. Waar kun je bij zijn? Meer dan één mag: hoe meer, hoe liever."
+          ? "De Oliebollenbar staat op een paar evenementen en pick-ups. Bij elk zie je wanneer het evenement is, en hoe laat ik jou nodig heb: iets eerder en iets langer, voor opbouwen en opruimen. Waar kun je bij zijn? Meer dan één mag: hoe meer, hoe liever."
           : byTask
             ? `${a.roles.length === 1 && a.roles[0] === "inpakken" ? `Inpakken doen we van ${until(SHIFT_TIMES.inpakken)} in Aalsmeer. ` : ""}Op welke dagen kun je?${a.roles.includes("oliebollenbar") ? " Bij de dagen met een evenement of pick-up van de Oliebollenbar staat dat erbij." : ""}${momentsFollow ? ` ${TWO_STEPS}` : ""}`
             : a.mode === "dag"
@@ -475,7 +475,7 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
                   key: d.key,
                   label: shortDay(d.label),
                   sub: events ? eventOn(d.key) : scope.includes("oliebollenbar") && eventOn(d.key) ? "evenement" : undefined,
-                  time: events ? partTimeOn(d.key, "evenement") : undefined,
+                  ...(events ? eventLines(d.key) : {}),
                   mark: quietDayMarks.includes(d.key)
                 }))}
                 value={a.days}
@@ -510,7 +510,7 @@ export function SignupPage({ editToken }: { editToken?: string | null }) {
                       key: p,
                       label: momentLabel(p),
                       sub: p === "evenement" ? eventOn(day) : byTask && (p === "ochtend" || p === "middag") ? partLabel[p].toLowerCase() : undefined,
-                      time: partTimeOn(day, p)
+                      ...(p === "evenement" ? eventLines(day) : { time: partTimeOn(day, p) })
                     }))}
                     value={a.parts[day] ?? []}
                     onChange={(change) =>
@@ -1030,7 +1030,8 @@ function ChipGrid({
   onChange,
   columns = "grid-cols-3 sm:grid-cols-5"
 }: {
-  items: Array<{ key: string; label: string; sub?: string; time?: string; mark?: boolean }>;
+  /** `note` is a quiet line above the time: at an event, when the event itself runs. */
+  items: Array<{ key: string; label: string; sub?: string; note?: string; time?: string; mark?: boolean }>;
   value: string[];
   onChange: (change: (prev: string[]) => string[]) => void;
   columns?: string;
@@ -1044,7 +1045,7 @@ function ChipGrid({
             key={item.key}
             type="button"
             aria-pressed={on}
-            aria-label={`${item.label}${item.sub ? `, ${item.sub}` : ""}${item.mark ? ", nog nodig" : ""}`}
+            aria-label={[item.label, item.sub, item.note, item.time, item.mark ? "nog nodig" : ""].filter(Boolean).join(", ")}
             onClick={() => onChange((prev) => (prev.includes(item.key) ? prev.filter((k) => k !== item.key) : [...prev, item.key]))}
             className={`relative min-h-[44px] rounded-lg px-2 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-krent ${
               on ? "bg-krent font-bold text-meel" : "bg-vul text-krent hover:bg-vul-2"
@@ -1052,6 +1053,7 @@ function ChipGrid({
           >
             {item.label}
             {item.sub ? <span className={`block text-[11px] font-normal ${on ? "text-meel/80" : "text-muted"}`}>{item.sub}</span> : null}
+            {item.note ? <span className={`block text-[11px] font-normal tabular-nums ${on ? "text-meel/80" : "text-muted"}`}>{item.note}</span> : null}
             {item.time ? <span className={`block text-[11px] font-bold tabular-nums ${on ? "text-meel" : "text-krent"}`}>{item.time}</span> : null}
             {item.mark ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-feest" aria-hidden="true" /> : null}
             {/* Ticked: a check in the corner, so "on" never depends on reading the colour alone. */}

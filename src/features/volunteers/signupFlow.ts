@@ -1,7 +1,7 @@
 import type { SignupCounts } from "../../data/backend";
 import type { Driving, RoleAvailability, SignupMode, SignupPlanning, VolunteerRole } from "../../types/dashboard";
 import { ACTIVE_ROLES, VOLUNTEER_ROLES } from "../../types/dashboard";
-import { SIGNUP_OPTIONS, optionTime } from "../../config";
+import { SIGNUP_OPTIONS, barEventTime, optionTime } from "../../config";
 import { countFor, dayKey, staffingStatus, targetFor } from "../../utils/staffing";
 
 /*
@@ -75,6 +75,22 @@ export function partTimeOn(day: string, part: Part): string {
 /** "Olieborrel, Het Amstelhuis": the event on this day, for the evenement moment. */
 export function eventOn(day: string): string {
   return optionAt(day, "evenement")?.option.match(/\(([^)]+)\)/)?.[1] ?? "";
+}
+
+/** "14:30–17:00": when the event on this day runs for the guests; partTimeOn(day, "evenement") is the helpers' time. */
+export function eventTimeOn(day: string): string {
+  const at = optionAt(day, "evenement");
+  return at ? barEventTime(at.option) : "";
+}
+
+/**
+ * The lines on an event button: the event's own time, and the helpers' time that includes setting up and clearing.
+ * Without both (or when they are the same), just the helpers' time.
+ */
+export function eventLines(day: string): { note?: string; time: string } {
+  const helpers = partTimeOn(day, "evenement");
+  const event = eventTimeOn(day);
+  return event && helpers && event !== helpers ? { note: `Evenement ${event}`, time: `Aanwezig ${helpers}` } : { time: helpers };
 }
 
 export interface SeasonDay {

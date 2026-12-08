@@ -64,6 +64,12 @@ export const BAR_EVENTS: { date: string; name: string; event: string; time: stri
 /** "Woensdag 9 december (Olieborrel, Het Amstelhuis)": the option for one bar event, as it goes into the Sheet. */
 const barOption = (e: (typeof BAR_EVENTS)[number]) => `${isoDayLabel(e.date)} (${e.name})`;
 
+/** "14:30–17:00": when the event behind a bar option runs, for the guests; the helpers' time is optionTime. */
+export function barEventTime(option: string): string {
+  const key = option.trim().toLowerCase();
+  return BAR_EVENTS.find((e) => barOption(e).toLowerCase() === key)?.event ?? "";
+}
+
 const SEASON_DAYS = SEASON_WORKDAYS.map(isoDayLabel);
 
 /** Shift times per task as shown on the signup. Dagdelen: ochtend until 12:30, middag until 15:00. */
@@ -121,10 +127,21 @@ export function agendaLabel(slot: Pick<AgendaSlot, "date" | "part" | "location">
 
 let appliedKey = "";
 
+/** "13:30-17:30", "13.30 – 17.30" or "09:00–12:00" → "13:30–17:30" / "9:00–12:00"; anything else → "". */
+function cleanTimeRange(raw: string): string {
+  const m = raw.trim().match(/^(\d{1,2})[:.](\d{2})\s*[–-]\s*(\d{1,2})[:.](\d{2})$/);
+  if (!m) return "";
+  const [h1, m1, h2, m2] = m.slice(1).map(Number);
+  if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59 || h2 * 60 + m2 <= h1 * 60 + m1) return "";
+  return `${h1}:${String(m1).padStart(2, "0")}–${h2}:${String(m2).padStart(2, "0")}`;
+}
+
 /**
- * The days and times come from SEASON_WORKDAYS, SHIFT_TIMES and BAR_EVENT_DAYS above, never from the Agenda tab:
- * the signup may not offer other days than these. The Agenda tab only gives how many people are needed ("nodig")
- * on a moment that also exists here; agenda rows on other days, other times or for the fietskoerier are ignored.
+ * The days come from SEASON_WORKDAYS and BAR_EVENTS above, never from the Agenda tab: the signup may not offer
+ * other days than these. The Agenda tab gives how many people are needed ("nodig") on a moment that also exists
+ * here, and for the Oliebollenbar its "tijd" may move the helpers' time of an event (when the planners hear another
+ * time from the organiser). Inpakken and bezorgen keep the times of SHIFT_TIMES; agenda rows on other days or for
+ * the fietskoerier are ignored.
  */
 export function applyAgenda(slots: AgendaSlot[]): void {
   const key = JSON.stringify(slots);
@@ -135,12 +152,15 @@ export function applyAgenda(slots: AgendaSlot[]): void {
   Object.assign(OPTION_TIMES, DEFAULT_TIMES);
   for (const k of Object.keys(OPTION_TARGETS)) delete OPTION_TARGETS[k];
   for (const slot of slots) {
-    // 0 is a real answer (nobody needed that moment); only an empty cell falls back to the default.
-    if (slot.needed == null) continue;
     // Same day and dagdeel; the bar's options carry the event name, which the agenda row need not repeat.
     const label = agendaLabel({ ...slot, location: "" }).toLowerCase();
     const option = SIGNUP_OPTIONS[slot.role]?.find((o) => o.toLowerCase() === label || o.toLowerCase().startsWith(`${label} (`));
-    if (option) OPTION_TARGETS[optionKeyFor(slot.role, option)] = slot.needed;
+    if (!option) continue;
+    // 0 is a real answer (nobody needed that moment); only an empty cell falls back to the default.
+    if (slot.needed != null) OPTION_TARGETS[optionKeyFor(slot.role, option)] = slot.needed;
+    // An empty or unreadable "tijd" keeps the time from BAR_EVENTS.
+    const time = slot.role === "oliebollenbar" ? cleanTimeRange(slot.time ?? "") : "";
+    if (time) OPTION_TIMES[optionKeyFor(slot.role, option)] = time;
   }
 }
 

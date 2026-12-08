@@ -10,8 +10,11 @@ export interface StandData {
   date: string;
   /** Oliebollen sold this season so far. */
   oliebollen: number;
-  /** The same period last season, to compare with; left out when there is nothing to compare. */
-  previous?: { year: number; now: number; then: number };
+  /**
+   * Last season, to compare with; left out when there is none. `then` is the same period last season, `whole` the
+   * whole of last season: when `then` is still 0 (nothing in yet around this date), the card compares with `whole`.
+   */
+  previous?: { year: number; now: number; then: number; whole: number };
 }
 
 const SIZE: Record<CardFormat, [number, number]> = { post: [1080, 1350], story: [1080, 1920] };
@@ -57,6 +60,26 @@ function drawArrow(ctx: CanvasRenderingContext2D, cx: number, cy: number, up: bo
   ctx.lineTo(22, 6);
   ctx.stroke();
   ctx.restore();
+}
+
+/** A ring that fills up to `share` (0–1) of the circle, clockwise from the top: how much of last season is in already. */
+function drawRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, share: number) {
+  ctx.fillStyle = "#e7efd8";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(105, 135, 60, 0.25)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+  ctx.stroke();
+  if (share > 0) {
+    ctx.strokeStyle = C.kerst;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.02, share)));
+    ctx.stroke();
+  }
 }
 
 /**
@@ -133,6 +156,23 @@ async function render(data: StandData, format: CardFormat, withDrawings: boolean
     ctx.fillStyle = C.muted;
     ctx.font = "400 30px Arvo";
     ctx.fillText(`t.o.v. ${p.year}, zelfde periode (${formatNumber(p.then)} oliebollen)`, left + 196, y + 136, right - left - 220);
+  } else if (p && p.whole > 0) {
+    // Last year nothing was in yet around this date: compare with the whole of last season instead.
+    // Below it, a ring with the share already in; past it, the green arrow with how far past.
+    const past = p.now >= p.whole;
+    const pct = Math.round(((past ? p.now - p.whole : p.now) / p.whole) * 100);
+    if (past) {
+      drawArrow(ctx, left + 100, y + boxH / 2, true, C.kerst, "#e7efd8");
+    } else {
+      drawRing(ctx, left + 100, y + boxH / 2, p.now / p.whole);
+    }
+    ctx.fillStyle = past ? "#3c561b" : C.krent;
+    ctx.font = "700 84px Arvo";
+    ctx.fillText(past ? `+${pct}%` : `${pct}%`, left + 196, y + 92);
+    ctx.fillStyle = C.muted;
+    ctx.font = "400 30px Arvo";
+    const line = past ? `t.o.v. heel ${p.year} (${formatNumber(p.whole)} oliebollen)` : `van heel ${p.year} al binnen (${formatNumber(p.whole)} oliebollen)`;
+    ctx.fillText(line, left + 196, y + 136, right - left - 220);
   } else {
     ctx.fillStyle = C.muted;
     ctx.font = "400 34px Arvo";

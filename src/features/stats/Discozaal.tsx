@@ -223,27 +223,9 @@ export function Discozaal({ oliebollen }: { oliebollen: number }) {
       </div>
 
       <DiscoHall oudjes={oudjes} corner={tags}>
-        {(layout) => {
-          // The check: one slot per oudje, so the floor always holds exactly the number on the letter board.
-          const counted = layout.slots.length;
-          const diverse = Array.from({ length: counted }, (_, i) => i).filter(isDiverse).length;
-          return (
-            <>
-              {/* On phones the labels sit under the hall, so they do not cover the letter board. */}
-              {tags.length > 0 ? <div className="flex flex-wrap gap-1 text-[11px] font-bold sm:hidden">{tags}</div> : null}
-              {counted === oudjes ? (
-                oudjes > 0 ? (
-                  <p className="text-xs text-muted">
-                    <span className="font-bold text-kerst-ink">✓ Geteld:</span> alle {formatNumber(counted)} {counted === 1 ? "oudje danst" : "oudjes dansen"} op de vloer
-                    {diverse ? `, ${formatNumber(diverse)} met een donkere huid` : ""}.
-                  </p>
-                ) : null
-              ) : (
-                <p className="text-xs font-bold text-feest-ink">! Op de vloer staan er {formatNumber(counted)}, maar het moeten er {formatNumber(oudjes)} zijn.</p>
-              )}
-            </>
-          );
-        }}
+        {/* On phones the labels sit under the hall, so they do not cover the letter board. The floor always holds one slot
+            per oudje (floorLayout); that check belongs in the tests, not on the page. */}
+        {() => (tags.length > 0 ? <div className="flex flex-wrap gap-1 text-[11px] font-bold sm:hidden">{tags}</div> : null)}
       </DiscoHall>
     </div>
   );

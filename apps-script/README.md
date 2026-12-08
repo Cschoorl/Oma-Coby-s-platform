@@ -124,19 +124,20 @@ in de plaats ervan delen.
 
 ## Tabbladen die je zelf vult
 
-- **Agenda**: de momenten waarop vrijwilligers zich kunnen aanmelden. Eén regel per dag, taak en dagdeel:
+- **Agenda**: per dag, taak en dagdeel hoeveel mensen er nodig zijn, en voor de Oliebollenbar hoe laat de helpers er moeten zijn. Welke dagen er op de aanmeldpagina staan, en de tijden van inpakken en bezorgen, staan vast in het platform (`src/config.ts`: `SEASON_WORKDAYS`, `SHIFT_TIMES`, `BAR_EVENTS`):
 
   | datum | taak | dagdeel | tijd | locatie | nodig |
   |---|---|---|---|---|---|
-  | 2026-12-29 | inpakken | | 06:30–12:00 | | 4 |
-  | 2026-12-30 | autokoerier | ochtend | 09:00–12:00 | | 3 |
-  | 2026-12-26 | oliebollenbar | | 14:00–18:00 | Pick-up Schaatsbaan | 6 |
+  | 2026-12-29 | inpakken | | | | 4 |
+  | 2026-12-30 | autokoerier | ochtend | | | 3 |
+  | 2026-12-09 | oliebollenbar | | 13:30–17:30 | | 6 |
 
   - `taak` is `inpakken`, `autokoerier` of `oliebollenbar`. De fietskoerier doet niet meer mee; regels met `fietskoerier` worden overgeslagen.
   - `dagdeel` is `ochtend`, `middag`, `avond` of leeg (hele dag).
   - `datum` mag ook "26 december" zijn.
   - `nodig` leeg = standaard (4); `0` = niemand nodig op dat moment. De pagina **Rooster** vult deze kolom als de planner per dag instelt hoeveel mensen er nodig zijn (en voegt een regel toe als het moment er nog niet staat).
-  - Het script vult de agenda de eerste keer met 15–24 en 27–31 december. Pas hem daarna gewoon in de Sheet aan: de aanmeldpagina en de bezettingskalender volgen direct.
+  - `tijd` telt alleen bij `oliebollenbar`, op een dag met een evenement uit `BAR_EVENTS`: dan zien vrijwilligers die tijd op de aanmeldpagina ("Aanwezig 13:30–17:30", onder de tijd van het evenement zelf) en krijgt een nieuwe dienst op het Rooster die tijd. Leeg of onleesbaar = de tijd uit het platform. Diensten die al op het Rooster staan houden hun tijd; pas die op het Rooster per persoon aan. Bij inpakken en bezorgen doet `tijd` niets.
+  - Het script vult de agenda de eerste keer met 15–24 en 27–31 december. Daarna pas je hem gewoon in de Sheet aan; de aanmeldpagina en het Rooster volgen bij de volgende keer laden.
   - Aanmeldingen bewaren de gekozen tekst ("Woensdag 30 december: middag"). Verander je een moment waarvoor al mensen zijn aangemeld, dan tellen die niet meer mee voor het nieuwe moment.
 - **Historie**: één regel per dag van eerdere jaren: `jaar`, `datum` (JJJJ-MM-DD), `bestellingen`, `oliebollen`, `omzet`.
   Totalen per week of per seizoen mogen ook (zet dan de laatste dag van die periode als datum).

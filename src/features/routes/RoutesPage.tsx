@@ -1,3 +1,4 @@
+import { boxCount } from "../../utils/boxes";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState } from "../../types/dashboard";
@@ -294,9 +295,10 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
             const done = orders.filter((o) => state.delivery[o.id]).length;
             // Does this courier know? The status of their bezorg-shift of this dagdeel, as on the Rooster.
             const shifts = courierShifts(state.roster, date, courier, part);
+            const boxes = orders.reduce((sum, o) => sum + boxCount(o, state.printJobs?.find((j) => j.orderId === o.id)).total, 0);
             const message = [
               `Hoi ${courier}! Je bezorgroute voor ${formatDayLabel(date)}${part ? ` (${part})` : ""}:`,
-              `${orders.length} stops, ${pieces} oliebollen${route ? `, ${route.km.toLocaleString("nl-NL")} km (± ${formatTravelTime(route.minutes)})` : ""}.`,
+              `${orders.length} ${orders.length === 1 ? "stop" : "stops"}, ${boxes} ${boxes === 1 ? "doos" : "dozen"}, ${pieces} oliebollen${route ? `, ${route.km.toLocaleString("nl-NL")} km (± ${formatTravelTime(route.minutes)})` : ""}.`,
               // The full address of the loods, so nobody has to ask for it (Raquel, 7 december).
               route?.startTime && !stale ? `Vertrek ${route.startTime} vanaf de loods, ${BUSINESS_ORIGIN.address}.` : `Je vertrekt vanaf de loods, ${BUSINESS_ORIGIN.address}.`,
               "",

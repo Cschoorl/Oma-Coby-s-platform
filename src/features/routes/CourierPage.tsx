@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState } from "../../types/dashboard";
+import type { Order } from "../../types/order";
+import { boxCount } from "../../utils/boxes";
 import { emptyPacking } from "../../types/dashboard";
 import { OrderFilters } from "../orders/OrderFilters";
 import { SupplierPicker } from "../orders/SupplierPicker";
@@ -67,6 +69,14 @@ export function CourierPage({ state, session, run, name, date: dateParam }: Cour
   const minutes = computed.reduce((sum, t) => sum + (t.route?.minutes ?? 0), 0);
   const firstStart = trips[0]?.route && !trips[0].stale ? trips[0].route.startTime : "";
   const pieces = orders.reduce((sum, o) => sum + o.withRaisins + o.withoutRaisins, 0);
+  // Boxes per stop, so nobody leaves the loods with a box too few or someone else's: the number the packer printed
+  // labels for (newest request first), otherwise the fewest that fit.
+  const boxesOf = (order: Order) => boxCount(order, state.printJobs?.find((j) => j.orderId === order.id));
+  const tripBoxes = (list: Order[]) => {
+    const n = list.reduce((sum, o) => sum + boxesOf(o).total, 0);
+    return `${n} ${n === 1 ? "doos" : "dozen"}`;
+  };
+  const boxTotal = orders.reduce((sum, o) => sum + boxesOf(o).total, 0);
   const deliveredCount = orders.filter((o) => state.delivery[o.id]).length;
   const nextStop = stops.find((o) => !state.delivery[o.id]);
 
@@ -85,7 +95,7 @@ export function CourierPage({ state, session, run, name, date: dateParam }: Cour
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted">{formatDayLabel(date)}</p>
                 <p className="font-display text-[34px] uppercase leading-none tracking-wide text-krent">Hoi {name.split(" ")[0]}!</p>
                 <p className="mt-1 text-sm text-oliebol">
-                  {orders.length} {orders.length === 1 ? "stop" : "stops"} · {pieces} oliebollen
+                  {orders.length} {orders.length === 1 ? "stop" : "stops"} · {boxTotal} {boxTotal === 1 ? "doos" : "dozen"} · {pieces} oliebollen
                   {computed.length ? ` · ${(Math.round(km * 10) / 10).toLocaleString("nl-NL")} km (± ${formatTravelTime(minutes)})` : ""}
                   {trips.length > 1 ? ` · ${trips.length} ritten` : ""}
                   {firstStart ? ` · vertrek ${firstStart}` : ""}
@@ -130,6 +140,7 @@ export function CourierPage({ state, session, run, name, date: dateParam }: Cour
                 trips.length > 1 && trip && trip.stops[0]?.id === order.id ? (
                   <p key={`kop-${trip.part}`} className="mt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
                     Rit {trip.part || ""}
+                    {` · ${tripBoxes(trip.orders)} mee`}
                     {trip.route?.startTime && !trip.stale ? ` · vertrek ${trip.route.startTime} vanaf de loods` : ""}
                   </p>
                 ) : null;
@@ -178,6 +189,7 @@ export function CourierPage({ state, session, run, name, date: dateParam }: Cour
                       { label: "Totaal", value: order.withRaisins + order.withoutRaisins }
                     ]}
                   />
+                  <p className="-mt-1 text-center text-sm font-bold text-krent">{boxesOf(order).text}</p>
                   {note ? <Note>{note}</Note> : null}
                   <div className="grid grid-cols-2 gap-2">
                     {contact.phone ? (

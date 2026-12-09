@@ -40,3 +40,16 @@ export function orderBoxes(order: Pick<Order, "withRaisins" | "withoutRaisins">,
     ...zonder.map((count, i) => ({ kind: "zonder" as const, count, number: met.length + i + 1, total }))
   ];
 }
+
+/**
+ * How many boxes an order leaves the loods in: what the packer printed labels for (`printed`, boxes per kind),
+ * otherwise the fewest that fit. `text` reads "3 dozen: 2 MET, 1 ZONDER" or "1 doos MET".
+ */
+export function boxCount(order: Pick<Order, "withRaisins" | "withoutRaisins">, printed?: Partial<Record<BoxKind, number>>): { total: number; text: string } {
+  const boxes = orderBoxes(order, printed);
+  const met = boxes.filter((b) => b.kind === "met").length;
+  const zonder = boxes.length - met;
+  const doos = (n: number) => `${n} ${n === 1 ? "doos" : "dozen"}`;
+  const text = met && zonder ? `${doos(boxes.length)}: ${met} MET, ${zonder} ZONDER` : boxes.length ? `${doos(boxes.length)} ${met ? "MET" : "ZONDER"}` : "";
+  return { total: boxes.length, text };
+}

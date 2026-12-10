@@ -1,5 +1,5 @@
 import type { DragEvent } from "react";
-import type { NeededInput, RosterShift, RosterShiftInput, Volunteer } from "../../types/dashboard";
+import type { BarTimesInput, NeededInput, RosterShift, RosterShiftInput, Volunteer } from "../../types/dashboard";
 import type { Lane } from "./roster";
 import type { DayDemand } from "./demand";
 import type { ShiftStatus, StatusChange, Via } from "./status";
@@ -70,6 +70,8 @@ export interface Planner {
   save: (shift: RosterShiftInput) => void;
   remove: (id: string) => void;
   setNeeded: (entries: NeededInput[]) => void;
+  /** The times of one bar event: when the helpers are there and when the event itself runs. */
+  setBarTimes: (input: BarTimesInput) => void;
   openPerson: (name: string) => void;
   /** What the orders of a day ask for. */
   dayDemand: (date: string) => DayDemand;

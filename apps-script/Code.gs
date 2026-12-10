@@ -301,7 +301,7 @@ const TABS = {
     // Alleen bij een helper: waarmee die helpt ("evenementen", "techniek").
     'soort_hulp']],
   delivery: ['Bezorgstatus', ['order_id', 'afgeleverd_door', 'afgeleverd_op']],
-  agenda: ['Agenda', ['datum', 'taak', 'dagdeel', 'tijd', 'locatie', 'nodig']],
+  agenda: ['Agenda', ['datum', 'taak', 'dagdeel', 'tijd', 'locatie', 'nodig', 'evenement']],
   history: ['Historie', ['jaar', 'datum', 'bestellingen', 'oliebollen', 'omzet']],
   settings: ['Instellingen', ['sleutel', 'waarde']],
   packlog: ['Inpaklog', ['tijd', 'order_id', 'klant', 'actie', 'door', 'met_krenten', 'zonder_krenten']],
@@ -392,6 +392,8 @@ const PERMISSIONS = {
   notifyPlanned: ['beheer'],
   removeShift: ['beheer'],
   setNeeded: ['beheer'],
+  // The times of one bar event: helpers and the event itself (Beheer › Rooster).
+  setBarTimes: ['beheer'],
   wallOfFame: ['public'],
   saveWallEntry: ['beheer'],
   addWallEntry: ['beheer'],
@@ -1856,7 +1858,9 @@ function readAgenda_() {
       part: String(r.dagdeel || '').trim().toLowerCase(),
       time: r.tijd instanceof Date ? hhmm_(r.tijd.getHours() * 60 + r.tijd.getMinutes()) : String(r.tijd || '').trim(),
       location: String(r.locatie || '').trim(),
-      needed: needed
+      needed: needed,
+      // Only for the bar: when the event itself runs; "" = the time from the platform.
+      event: r.evenement instanceof Date ? '' : String(r.evenement || '').trim()
     };
   }).filter(function (a) { return a.date && VOLUNTEER_ROLES.indexOf(a.role) !== -1; });
 }
@@ -4544,8 +4548,61 @@ Object.assign(HANDLERS, {
       if (added.length) sheet.getRange(sheet.getLastRow() + 1, 1, added.length, headers.length).setValues(added);
       return bump_();
     });
+  },
+
+  /**
+   * Beheer › Rooster: the times of one event of the Oliebollenbar. `time` is when the helpers are there (kolom tijd),
+   * `event` when the event itself runs (kolom evenement); "" = the time from the platform (BAR_EVENTS in config.ts).
+   * Writes every Agenda row of that day for the bar, or adds one.
+   */
+  setBarTimes: function (body) {
+    requireName_(body.name);
+    const date = String(body.date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Kies een dag.');
+    const time = barTimeRange_(body.time, 'aanwezig');
+    const event = barTimeRange_(body.event, 'evenement');
+    return withLock_(function () {
+      const sheet = sheet_('agenda');
+      const values = sheet.getDataRange().getValues();
+      const headers = values[0].map(function (h) { return String(h).trim().toLowerCase(); });
+      const col = { date: headers.indexOf('datum'), role: headers.indexOf('taak'), part: headers.indexOf('dagdeel'), time: headers.indexOf('tijd'), event: headers.indexOf('evenement') };
+      if (col.date === -1 || col.role === -1 || col.time === -1 || col.event === -1) throw new Error('Het tabblad Agenda mist de kolom datum, taak, tijd of evenement.');
+      let found = false;
+      for (let i = 1; i < values.length; i++) {
+        const row = values[i];
+        if (dutchDate_(isoDate_(row[col.date]), CONFIG.SEASON_YEAR) !== date || String(row[col.role]).trim().toLowerCase() !== 'oliebollenbar') continue;
+        if (col.part !== -1 && String(row[col.part]).trim() !== '') continue;
+        // Text, so Sheets does not turn "13:30–17:30" into something else.
+        sheet.getRange(i + 1, col.time + 1).setNumberFormat('@').setValue(time);
+        sheet.getRange(i + 1, col.event + 1).setNumberFormat('@').setValue(event);
+        found = true;
+      }
+      if (!found) {
+        const row = headers.map(function () { return ''; });
+        row[col.date] = date;
+        row[col.role] = 'oliebollenbar';
+        row[col.time] = time;
+        row[col.event] = event;
+        const at = sheet.getLastRow() + 1;
+        sheet.getRange(at, 1, 1, headers.length).setNumberFormat('@').setValues([row]);
+      }
+      return bump_();
+    });
   }
 });
+
+/** "13:30–17:30" from "13.30 - 17.30" or "13:30-17:30"; "" stays "" (back to the platform's time). */
+function barTimeRange_(raw, label) {
+  const text = String(raw === null || raw === undefined ? '' : raw).trim();
+  if (!text) return '';
+  const m = text.match(/^(\d{1,2})[:.](\d{2})\s*[–-]\s*(\d{1,2})[:.](\d{2})$/);
+  if (!m) throw new Error('Vul de tijd ' + label + ' in als 13:00–17:30.');
+  const from = Number(m[1]) * 60 + Number(m[2]);
+  const to = Number(m[3]) * 60 + Number(m[4]);
+  if (Number(m[1]) > 23 || Number(m[3]) > 23 || Number(m[2]) > 59 || Number(m[4]) > 59) throw new Error('Vul de tijd ' + label + ' in als 13:00–17:30.');
+  if (to <= from) throw new Error('Bij ' + label + ' ligt de eindtijd vóór de begintijd.');
+  return hhmm_(from) + '–' + hhmm_(to);
+}
 
 // ---------------------------------------------------------------------------
 // Dagelijkse roostermail aan de planner: wie heeft er binnenkort een dienst, met telefoonnummer en een klaargezet

@@ -64,10 +64,22 @@ export const BAR_EVENTS: { date: string; name: string; event: string; time: stri
 /** "Woensdag 9 december (Olieborrel, Het Amstelhuis)": the option for one bar event, as it goes into the Sheet. */
 const barOption = (e: (typeof BAR_EVENTS)[number]) => `${isoDayLabel(e.date)} (${e.name})`;
 
+/** Event times set on Beheer › Rooster (kolom evenement in the Agenda tab), by date; filled by applyAgenda. */
+const EVENT_TIMES: Record<string, string> = {};
+
 /** "14:30–17:00": when the event behind a bar option runs, for the guests; the helpers' time is optionTime. */
 export function barEventTime(option: string): string {
   const key = option.trim().toLowerCase();
-  return BAR_EVENTS.find((e) => barOption(e).toLowerCase() === key)?.event ?? "";
+  const e = BAR_EVENTS.find((b) => barOption(b).toLowerCase() === key);
+  return e ? EVENT_TIMES[e.date] || e.event : "";
+}
+
+/** The bar event on this date with the times that apply now, and the standard ones from the list above. */
+export function barEventOn(date: string): { name: string; event: string; time: string; standard: { event: string; time: string } } | null {
+  const e = BAR_EVENTS.find((b) => b.date === date);
+  if (!e) return null;
+  const option = barOption(e);
+  return { name: e.name, event: barEventTime(option), time: optionTime("oliebollenbar", option) || e.time, standard: { event: e.event, time: e.time } };
 }
 
 const SEASON_DAYS = SEASON_WORKDAYS.map(isoDayLabel);
@@ -128,7 +140,7 @@ export function agendaLabel(slot: Pick<AgendaSlot, "date" | "part" | "location">
 let appliedKey = "";
 
 /** "13:30-17:30", "13.30 – 17.30" or "09:00–12:00" → "13:30–17:30" / "9:00–12:00"; anything else → "". */
-function cleanTimeRange(raw: string): string {
+export function cleanTimeRange(raw: string): string {
   const m = raw.trim().match(/^(\d{1,2})[:.](\d{2})\s*[–-]\s*(\d{1,2})[:.](\d{2})$/);
   if (!m) return "";
   const [h1, m1, h2, m2] = m.slice(1).map(Number);
@@ -139,9 +151,9 @@ function cleanTimeRange(raw: string): string {
 /**
  * The days come from SEASON_WORKDAYS and BAR_EVENTS above, never from the Agenda tab: the signup may not offer
  * other days than these. The Agenda tab gives how many people are needed ("nodig") on a moment that also exists
- * here, and for the Oliebollenbar its "tijd" may move the helpers' time of an event (when the planners hear another
- * time from the organiser). Inpakken and bezorgen keep the times of SHIFT_TIMES; agenda rows on other days or for
- * the fietskoerier are ignored.
+ * here, and for the Oliebollenbar its "tijd" and "evenement" may move the helpers' time and the event's own time
+ * (set on Beheer › Rooster when the organiser gives another time). Inpakken and bezorgen keep the times of
+ * SHIFT_TIMES; agenda rows on other days or for the fietskoerier are ignored.
  */
 export function applyAgenda(slots: AgendaSlot[]): void {
   const key = JSON.stringify(slots);
@@ -151,6 +163,7 @@ export function applyAgenda(slots: AgendaSlot[]): void {
   for (const k of Object.keys(OPTION_TIMES)) delete OPTION_TIMES[k];
   Object.assign(OPTION_TIMES, DEFAULT_TIMES);
   for (const k of Object.keys(OPTION_TARGETS)) delete OPTION_TARGETS[k];
+  for (const k of Object.keys(EVENT_TIMES)) delete EVENT_TIMES[k];
   for (const slot of slots) {
     // Same day and dagdeel; the bar's options carry the event name, which the agenda row need not repeat.
     const label = agendaLabel({ ...slot, location: "" }).toLowerCase();
@@ -161,6 +174,8 @@ export function applyAgenda(slots: AgendaSlot[]): void {
     // An empty or unreadable "tijd" keeps the time from BAR_EVENTS.
     const time = slot.role === "oliebollenbar" ? cleanTimeRange(slot.time ?? "") : "";
     if (time) OPTION_TIMES[optionKeyFor(slot.role, option)] = time;
+    const event = slot.role === "oliebollenbar" ? cleanTimeRange(slot.event ?? "") : "";
+    if (event) EVENT_TIMES[slot.date] = event;
   }
 }
 

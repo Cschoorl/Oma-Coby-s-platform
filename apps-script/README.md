@@ -124,19 +124,20 @@ in de plaats ervan delen.
 
 ## Tabbladen die je zelf vult
 
-- **Agenda**: per dag, taak en dagdeel hoeveel mensen er nodig zijn, en voor de Oliebollenbar hoe laat de helpers er moeten zijn. Welke dagen er op de aanmeldpagina staan, en de tijden van inpakken en bezorgen, staan vast in het platform (`src/config.ts`: `SEASON_WORKDAYS`, `SHIFT_TIMES`, `BAR_EVENTS`):
+- **Agenda**: per dag, taak en dagdeel hoeveel mensen er nodig zijn, en voor de Oliebollenbar de tijden van een evenement. Planners stellen beide in op de pagina **Rooster**; met de hand in de Sheet kan ook. Welke dagen er op de aanmeldpagina staan, en de tijden van inpakken en bezorgen, staan vast in het platform (`src/config.ts`: `SEASON_WORKDAYS`, `SHIFT_TIMES`, `BAR_EVENTS`):
 
-  | datum | taak | dagdeel | tijd | locatie | nodig |
-  |---|---|---|---|---|---|
-  | 2026-12-29 | inpakken | | | | 4 |
-  | 2026-12-30 | autokoerier | ochtend | | | 3 |
-  | 2026-12-09 | oliebollenbar | | 13:30–17:30 | | 6 |
+  | datum | taak | dagdeel | tijd | locatie | nodig | evenement |
+  |---|---|---|---|---|---|---|
+  | 2026-12-29 | inpakken | | | | 4 | |
+  | 2026-12-30 | autokoerier | ochtend | | | 3 | |
+  | 2026-12-09 | oliebollenbar | | 13:30–17:30 | | 6 | 15:00–17:00 |
 
   - `taak` is `inpakken`, `autokoerier` of `oliebollenbar`. De fietskoerier doet niet meer mee; regels met `fietskoerier` worden overgeslagen.
   - `dagdeel` is `ochtend`, `middag`, `avond` of leeg (hele dag).
   - `datum` mag ook "26 december" zijn.
   - `nodig` leeg = standaard (4); `0` = niemand nodig op dat moment. De pagina **Rooster** vult deze kolom als de planner per dag instelt hoeveel mensen er nodig zijn (en voegt een regel toe als het moment er nog niet staat).
-  - `tijd` telt alleen bij `oliebollenbar`, op een dag met een evenement uit `BAR_EVENTS`: dan zien vrijwilligers die tijd op de aanmeldpagina ("Aanwezig 13:30–17:30", onder de tijd van het evenement zelf) en krijgt een nieuwe dienst op het Rooster die tijd. Leeg of onleesbaar = de tijd uit het platform. Diensten die al op het Rooster staan houden hun tijd; pas die op het Rooster per persoon aan. Bij inpakken en bezorgen doet `tijd` niets.
+  - `tijd` en `evenement` tellen alleen bij `oliebollenbar`, op een dag met een evenement uit `BAR_EVENTS`. `tijd` is wanneer de helpers er zijn (aanmeldpagina: "Aanwezig 13:30–17:30", en de tijd van een nieuwe dienst op het Rooster), `evenement` wanneer het evenement zelf loopt ("Evenement 15:00–17:00"). Leeg of onleesbaar = de tijd uit het platform. Bij inpakken en bezorgen doen ze niets.
+  - Op het **Rooster** klik je bij een bar-evenement op de tijd achter *Bar*: daar zet je de tijden van het evenement en van aanwezig (actie `setBarTimes`, schrijft beide kolommen). Wie al ingepland staat met de oude tijd schuift mee, tenzij je dat uitvinkt; een tijd die je per persoon had aangepast blijft staan. De kolom `evenement` komt er vanzelf bij zodra dit script een keer draait.
   - Het script vult de agenda de eerste keer met 15–24 en 27–31 december. Daarna pas je hem gewoon in de Sheet aan; de aanmeldpagina en het Rooster volgen bij de volgende keer laden.
   - Aanmeldingen bewaren de gekozen tekst ("Woensdag 30 december: middag"). Verander je een moment waarvoor al mensen zijn aangemeld, dan tellen die niet meer mee voor het nieuwe moment.
 - **Historie**: één regel per dag van eerdere jaren: `jaar`, `datum` (JJJJ-MM-DD), `bestellingen`, `oliebollen`, `omzet`.

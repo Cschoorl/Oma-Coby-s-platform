@@ -59,14 +59,15 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
       // Bevestigd: most recently sent first; elsewhere by delivery day.
       .sort((a, b) => (filter === "confirmed" ? sentAt(b).localeCompare(sentAt(a)) : (a.deliveryDate + a.plannedTime).localeCompare(b.deliveryDate + b.plannedTime)))
       .filter((order) => {
+        // Searching looks through every order, whatever filter is open: "Arup" must be found even without a remark.
+        if (q) return [order.id, order.locationName, order.contactPerson, order.city, order.email ?? ""].some((v) => v.toLowerCase().includes(q));
         const meta = state.meta[order.id] ?? emptyMeta;
         if (kind !== "alle" && order.category !== kind) return false;
         if (filter === "review" && !(order.extras && meta.noteStatus !== "beoordeeld")) return false;
         // Pop-up stock has no buyer to confirm to.
         if (filter === "confirm" && (isConfirmed(meta) || order.category === "popup")) return false;
         if (filter === "confirmed" && !isConfirmed(meta)) return false;
-        if (!q) return true;
-        return [order.id, order.locationName, order.contactPerson, order.city, order.email ?? ""].some((v) => v.toLowerCase().includes(q));
+        return true;
       });
   }, [state.orders, state.meta, filter, query, kind]);
 
@@ -126,7 +127,7 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
         </div>
         <label className="relative w-full sm:max-w-xs">
           <Icon name="search" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input className={`${inputClass} pl-9`} type="search" placeholder="Zoek op naam, plaats of order" aria-label="Zoek bestellingen" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className={`${inputClass} pl-9`} type="search" placeholder="Zoek in alle bestellingen" aria-label="Zoek in alle bestellingen op naam, plaats of order" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
 
@@ -165,7 +166,9 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
               );
             })}
             {orders.length === 0 ? (
-              filter === "confirmed" ? (
+              query.trim() ? (
+                <EmptyState title="Niets gevonden." text={`Geen bestelling met "${query.trim()}" in de naam, plaats, contactpersoon, e-mail of het ordernummer.`} />
+              ) : filter === "confirmed" ? (
                 <EmptyState title="Nog niets bevestigd." text="Hier komt een bestelling zodra de bevestigingsmail is verstuurd, of zodra je hem zelf op bevestigd zet." />
               ) : (
                 <EmptyState title="Niets te doen." text="Alle opmerkingen en bevestigingen in deze selectie zijn afgehandeld. Héééél netjes." />

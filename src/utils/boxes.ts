@@ -5,7 +5,7 @@ export type BoxKind = "met" | "zonder";
 
 export interface Box {
   kind: BoxKind;
-  /** Oliebollen in this box. */
+  /** Oliebollen in this box; 0 for an extra box the packer added. */
   count: number;
   /** 1-based number within the whole order: MET boxes first, then ZONDER. */
   number: number;
@@ -20,23 +20,18 @@ export function minBoxes(pieces: number, max = MAX_PER_DOOS): number {
 
 /**
  * Splits `pieces` over boxes the way packers fill them (Inpakken, 14 december): full boxes first, the rest in one
- * last box (120 → 50, 50, 20; 355 → seven of 50 and one of 5). Only when the packer asks for more boxes than the
- * fewest that fit (smaller boxes), the pieces are spread evenly over that number. Fewer than the minimum is raised to it.
+ * last box (120 → 50, 50, 20; 355 → seven of 50 and one of 5). Never spread evenly. When the packer asks for more
+ * boxes than that, each extra box is a 0: a label that only says "extra", because nobody knows what went in.
+ * Fewer than the minimum is raised to it.
  */
 export function splitPieces(pieces: number, boxes = minBoxes(pieces), max = MAX_PER_DOOS): number[] {
   if (pieces <= 0) return [];
-  const min = minBoxes(pieces, max);
-  const n = Math.min(pieces, Math.max(boxes, min));
-  if (n === min) {
-    const rest = pieces % max;
-    return [...Array.from({ length: Math.floor(pieces / max) }, () => max), ...(rest ? [rest] : [])];
-  }
-  const base = Math.floor(pieces / n);
-  const extra = pieces % n;
-  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+  const rest = pieces % max;
+  const filled = [...Array.from({ length: Math.floor(pieces / max) }, () => max), ...(rest ? [rest] : [])];
+  return [...filled, ...Array.from({ length: Math.max(0, boxes - filled.length) }, () => 0)];
 }
 
-/** "12 × 50 + 41": a split in a few words, equal boxes together. */
+/** "12 × 50 + 41" or "2 × 50 + 20 + 1 extra": a split in a few words, equal boxes together. */
 export function splitText(split: number[]): string {
   const runs: Array<[number, number]> = [];
   for (const count of split) {
@@ -44,7 +39,7 @@ export function splitText(split: number[]): string {
     if (last && last[0] === count) last[1] += 1;
     else runs.push([count, 1]);
   }
-  return runs.map(([count, n]) => (n > 1 ? `${n} × ${count}` : `${count}`)).join(" + ");
+  return runs.map(([count, n]) => (count === 0 ? `${n} extra` : n > 1 ? `${n} × ${count}` : `${count}`)).join(" + ");
 }
 
 /** The boxes of one order with their numbering; `counts` overrides the number of boxes per kind. */

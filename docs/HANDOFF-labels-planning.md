@@ -16,7 +16,7 @@ Dit bestand beschrijft wat er op de branch `feat/labels-avatars-planning` staat 
 - **Dozen per order.** MET en ZONDER gaan nooit samen in één doos, en er gaan hooguit 50 oliebollen in een doos. Elke soort wordt apart verdeeld: eerst volle dozen van 50, de rest in één laatste doos (sinds 14 december, op verzoek van de inpakkers):
   - 120 MET wordt 50 · 50 · 20.
   - 355 wordt zeven dozen van 50 en één van 5.
-  - Kiest de inpakker bij *Labels printen* meer dozen dan nodig (kleinere dozen), dan wordt gelijk verdeeld over dat aantal.
+  - Er wordt nooit gelijk verdeeld. Kiest de inpakker bij *Labels printen* meer dozen dan nodig, dan komt er per extra doos een label "Extra" zonder aantal bij.
 - **Op elke openstaande order** staat onder de tegels hoe je hem verdeelt, bijvoorbeeld: "Verdeel in 3 dozen MET (2 × 50 + 20) en 1 doos ZONDER (30)."
 - **Na Afronden** gaat onder de order het paneel *Labels printen* open:
   - Per soort het aantal dozen, met − en +. Het minimum is het aantal dat nodig is om onder de 50 te blijven. Meer mag, bijvoorbeeld als iemand kleinere dozen pakte.

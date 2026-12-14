@@ -44,6 +44,8 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
   const [since, setSince] = useState(() => stampOf(new Date(Date.now() - CATCH_UP_MINUTES * 60_000)));
   const [error, setError] = useState("");
   const [printing, setPrinting] = useState(false);
+  // Goes up after every round of printing, so labels that arrived in the meantime are taken next.
+  const [round, setRound] = useState(0);
   const busy = useRef(false);
   const jobs = state.printJobs;
   const orders = useMemo(() => new Map(state.orders.map((o) => [o.id, o])), [state.orders]);
@@ -97,6 +99,8 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
     } finally {
       busy.current = false;
       setPrinting(false);
+      // Only after a round that took something: a round without a catch would otherwise keep asking.
+      if (mine.length) setRound((n) => n + 1);
     }
   }
 
@@ -111,12 +115,13 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
     }
   }
 
-  // New jobs: print them as soon as they arrive.
+  // New jobs: print them as soon as they arrive. A job that came in while the station was printing was
+  // skipped then (busy) and stayed in the queue until the next request; `round` takes it right after.
   useEffect(() => {
     if (on && dueKey) void take(due);
     // dueKey stands for `due`; the rest only changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dueKey, on]);
+  }, [dueKey, on, round]);
 
   // Heartbeat: say every minute that this station is on. Not while the window is hidden, because then
   // the page does not refresh either (see useDashboard), so nothing would be printed.

@@ -1,5 +1,7 @@
 import type { CustomerType, DeliveryStatus, Fulfilment, Order } from "../types/order";
 import { categoryOf } from "../lib/categories";
+import { BUSINESS_DEFAULTS } from "../config";
+import { chosenPackage, packageRank } from "../features/business/business";
 
 // Schema of the rows as they arrive from Google Sheets via n8n. Sheets often sends
 // numbers as strings and leaves cells empty, so every field is treated as loose input.
@@ -29,6 +31,8 @@ export interface GoogleSheetOrderRow {
   /** Only on rows the script made from a confirmed business request. */
   pakket?: string;
   oliebal?: string;
+  /** True on a row the script made from a confirmed business request. */
+  _business?: boolean;
   dozen_of_zakjes?: string;
   aantal_dozen?: number | string;
   aantal_zakjes?: number | string;
@@ -107,6 +111,23 @@ function toTime(value: unknown): string {
   return `${pad(Number(match[1]))}:${match[2]}`;
 }
 
+/**
+ * What goes in the box besides the oliebollen: the package and, from Danspartner up, one Oma Coby's Oliebal.
+ * A script that knows this says so on the row (pakket, oliebal) and is followed. A script from before that
+ * sends neither: then the same rule is applied here for an order from the business order form (number
+ * "Z26-0019"), from its number of oliebollen and the packages in config.ts. A Feestpartner below the
+ * Danspartner number is the one case only the script knows.
+ */
+function inBox(row: LooseRow): Pick<Order, "packageName" | "oliebal"> {
+  if (row.pakket !== undefined || row.oliebal !== undefined) {
+    return { packageName: text(row.pakket) || undefined, oliebal: /^ja/i.test(text(row.oliebal)) || undefined };
+  }
+  const fromForm = row._business === true || /^Z\d{2}-\d+/.test(text(row.order_id));
+  if (!fromForm || toCustomerType(row.type_klant) !== "zakelijk") return {};
+  const pkg = chosenPackage({ pakket: "", withRaisins: toCount(row.oliebollen_met_krenten), withoutRaisins: toCount(row.oliebollen_zonder_krenten) }, BUSINESS_DEFAULTS);
+  return { packageName: pkg?.name, oliebal: packageRank(pkg) >= 2 || undefined };
+}
+
 export function mapSheetRowToOrder(row: LooseRow, index = 0): Order {
   const extras = text(row.extra_notities);
   return {
@@ -132,8 +153,7 @@ export function mapSheetRowToOrder(row: LooseRow, index = 0): Order {
     fulfilment: toFulfilment(row.afhalen_bezorgen),
     pickupLocation: text(row.afhaallocatie) || undefined,
     flyers: text(row.flyers) || undefined,
-    packageName: text(row.pakket) || undefined,
-    oliebal: /^ja/i.test(text(row.oliebal)) || undefined,
+    ...inBox(row),
     packaging: toPackaging(row),
     deliveryArea: text(row.bezorgomgeving) || undefined,
     deliveryMoment: text(row.bezorgmoment) || undefined

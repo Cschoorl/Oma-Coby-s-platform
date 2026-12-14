@@ -73,20 +73,6 @@ const HOME: Record<Role, string> = { beheer: "/orders", inpakker: "/inpakken", b
 
 const roleLabel: Record<Role, string> = { beheer: "Beheer", inpakker: "Inpakker", bezorger: "Bezorger", helper: "Helper" };
 
-/** One glyph per page for the phone menu grid. */
-const menuGlyph: Record<string, string> = {
-  "/inpakken": "▣",
-  "/orders": "@",
-  "/zakelijk": "Z",
-  "/muur": "★",
-  "/routes": "→",
-  "/bezorger": "✓",
-  "/tussenstand": "%",
-  "/vrijwilligers": "♥",
-  "/rooster": "#",
-  "/kosten": "€"
-};
-
 function Brand() {
   return (
     <a href="#/" className="block shrink-0" aria-label="Oma Coby's Oliebollenbar, naar de startpagina">
@@ -292,16 +278,17 @@ function App() {
                 key={item.path}
                 href={`#${item.path}`}
                 aria-current={current?.path === item.path ? "page" : undefined}
-                className={`grid min-h-[64px] justify-items-center gap-0.5 rounded-kaart px-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] ${
+                className={`grid min-h-[72px] content-center justify-items-center gap-1 rounded-kaart px-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] ${
                   current?.path === item.path ? "bg-gouwe-100 text-krent" : "bg-vul text-krent"
                 }`}
               >
-                <span className="font-display text-[22px] leading-6 tracking-normal text-feest">{menuGlyph[item.path] ?? "•"}</span>
+                {/* The same drawn icon as next to the page title on a laptop. */}
+                <PageIcon path={item.path} className="h-9 w-9" />
                 {item.label}
               </a>
             ))}
-            <button type="button" className="grid min-h-[64px] justify-items-center gap-0.5 rounded-kaart bg-vul px-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-krent" onClick={logout}>
-              <span className="font-display text-[22px] leading-6 tracking-normal text-feest">×</span>
+            <button type="button" className="grid min-h-[72px] content-center justify-items-center gap-1 rounded-kaart bg-vul px-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-krent" onClick={logout}>
+              <span className="grid h-9 w-9 place-items-center font-display text-[26px] leading-none tracking-normal text-feest">×</span>
               Uitloggen
             </button>
             <p className="col-span-3 flex items-center justify-center gap-1.5 pt-1 text-xs text-muted">

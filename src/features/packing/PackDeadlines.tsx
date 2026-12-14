@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { DashboardState } from "../../types/dashboard";
 import { Badge, cardClass, formatNumber, todayIso, type BadgeTone } from "../../components/ui";
 import { formatTravelTime } from "../routes/routeUtils";
-import { packDeadlines, type PackDeadline } from "./packTimes";
+import { orderBoxCount, packDeadlines, rushUntil, type PackDeadline } from "./packTimes";
 
 /** The clock in minutes after midnight; ticks along so "nog 20 min" stays true without a reload. */
 function useMinuteClock(): number {
@@ -52,11 +52,23 @@ export function PackDeadlines({ state, date }: { state: DashboardState; date: st
   if (groups.length === 0) return null;
   // The first time that is not done yet is the one to work on.
   const next = groups.find((g) => g.packedOrders < g.orders.length);
+  // Boxes to fold for the whole day (Mark, 14 december), so folding can start before the first order.
+  const boxes = groups.flatMap((g) => g.orders).reduce((sum, o) => ({ met: sum.met + orderBoxCount(state, o).met, zonder: sum.zonder + orderBoxCount(state, o).zonder }), { met: 0, zonder: 0 });
+  const boxTotal = boxes.met + boxes.zonder;
   const estimated = groups.some((g) => g.counts["zonder-route"] + g.counts["niet-ingedeeld"] > 0);
 
   return (
     <section className={cardClass} aria-label="Klaar vóór">
       <h2 className="font-serif text-xl font-bold leading-tight text-krent">Klaar vóór</h2>
+      {boxTotal ? (
+        <p className="mt-1 text-sm text-krent">
+          Vouw alvast <b className="font-serif text-lg tabular-nums">{formatNumber(boxTotal)}</b> {boxTotal === 1 ? "doos" : "dozen"} voor deze dag
+          <span className="text-muted">
+            {" "}
+            · {formatNumber(boxes.met)} voor MET · {formatNumber(boxes.zonder)} voor ZONDER
+          </span>
+        </p>
+      ) : null}
       <ol className="mt-1">
         {groups.map((g) => {
           const status = statusOf(g, isToday, now);
@@ -84,8 +96,14 @@ export function PackDeadlines({ state, date }: { state: DashboardState; date: st
                       <b className="tabular-nums text-krent">nog {formatNumber(g.total - g.packedTotal)}</b> in te pakken · {g.packedOrders} van {g.orders.length} {g.orders.length === 1 ? "order" : "orders"} klaar
                     </>
                   )}
+                  {` · ${formatNumber(g.boxes)} ${g.boxes === 1 ? "doos" : "dozen"}`}
                   {leaving(g) ? ` · ${leaving(g)}` : ""}
                 </p>
+                {g.rush.length ? (
+                  <p className="mt-1 text-xs font-bold text-feest-ink">
+                    ! Spoed, eerst inpakken: {g.rush.map((o) => `${o.locationName || o.contactPerson} (vóór ${rushUntil(o)} bij de klant)`).join(" · ")}
+                  </p>
+                ) : null}
                 <div className="mt-2 h-[3px] overflow-hidden rounded bg-vul" role="progressbar" aria-valuemin={0} aria-valuemax={g.total} aria-valuenow={g.packedTotal} aria-label={`Ingepakt voor ${g.time}`}>
                   <div className="h-full rounded bg-kerst transition-all duration-500" style={{ width: `${pct}%` }} />
                 </div>

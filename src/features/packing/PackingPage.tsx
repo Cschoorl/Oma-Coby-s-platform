@@ -41,6 +41,7 @@ import { isStationDevice, jobStatus, stationOnline } from "./station";
 import type { PrintRequest } from "../../types/dashboard";
 import { PackingNotes } from "./PackingNotes";
 import { PackDeadlines } from "./PackDeadlines";
+import { orderDeadline, rushUntil } from "./packTimes";
 import { openPackNotes } from "../../lib/packNotes";
 import { DeliveryContactLine } from "../../components/DeliveryContactLine";
 import { deliveryContact } from "../../lib/deliveryContact";
@@ -77,10 +78,13 @@ export function PackingPage({ state, session, run }: PackingPageProps) {
     if (dates.length > 0 && !dates.includes(date)) setDate(pickInitialDate(dates));
   }, [dates, date]);
 
-  const dayOrders = useMemo(
-    () => state.orders.filter((o) => o.deliveryDate === date).sort((a, b) => a.plannedTime.localeCompare(b.plannedTime)),
-    [state.orders, date]
-  );
+  // In the order they have to leave the loods; within one time the early deliveries (spoed) first.
+  const dayOrders = useMemo(() => {
+    const due = new Map(state.orders.filter((o) => o.deliveryDate === date).map((o) => [o, orderDeadline(state, o).time]));
+    return Array.from(due.keys()).sort(
+      (a, b) => due.get(a)!.localeCompare(due.get(b)!) || Number(Boolean(rushUntil(b))) - Number(Boolean(rushUntil(a))) || a.plannedTime.localeCompare(b.plannedTime)
+    );
+  }, [state, date]);
 
   const totals = useMemo(() => {
     const byType: Record<CustomerType, { met: number; zonder: number }> = {
@@ -456,9 +460,12 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
     void onAct(`${order.id}-${part}`, () => backend.checkPart(session, order.id, part, value), patches.checkPart(order.id, part, value));
   }
 
+  const due = orderDeadline(state, order).time;
+  const rush = done ? "" : rushUntil(order);
   const meta = [
     order.fulfilment === "afhalen" ? `Afhalen${order.pickupLocation ? ` · ${order.pickupLocation}` : ""}` : courier ? `Bezorger: ${courier}` : "Bezorger nog niet ingedeeld",
     order.plannedTime,
+    !done && due ? `klaar vóór ${due}` : "",
     flyers ? "met flyers" : ""
   ].filter(Boolean);
 
@@ -490,6 +497,7 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
         </div>
         {/* Room for the "Ingepakt!" sticker, so it does not cover the badges. */}
         <div className={`flex shrink-0 flex-wrap items-center justify-end gap-1.5 ${done ? "pr-36" : ""}`}>
+          {rush ? <Badge tone="probleem">! Spoed · vóór {rush} bij de klant</Badge> : null}
           {order.customerType === "zakelijk" ? <Badge tone="zacht">Zakelijk</Badge> : null}
           {order.customerType === "barter" ? <Badge tone="zacht">Barter</Badge> : null}
           {order.customerType === "popup" ? <Badge tone="aandacht">Pop-upvoorraad</Badge> : null}

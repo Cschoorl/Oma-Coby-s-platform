@@ -2,7 +2,9 @@ import { ROUTE_START_TIMES } from "../../config";
 import type { DashboardState } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { effectiveCourier } from "../../utils/orderUtils";
-import { courierRuns, defaultStart, isDelivery, isRouteStale, orderPart, runRoute, toHhmm, toMinutes } from "../routes/routeUtils";
+import { boxCount } from "../../utils/boxes";
+import { courierRuns, defaultStart, isDelivery, isRouteStale, orderPart, orderWindow, runRoute, toHhmm, toMinutes } from "../routes/routeUtils";
+import { isEarly } from "../routes/specials";
 
 /*
  * Inpakken › "Klaar vóór": how much has to be packed by which time on a delivery day.
@@ -29,6 +31,10 @@ export interface PackDeadline {
   total: number;
   packedOrders: number;
   packedTotal: number;
+  /** Boxes these orders go out in (see orderBoxCount). */
+  boxes: number;
+  /** Not packed yet and due early at the customer (see rushUntil): pack these first. */
+  rush: Order[];
   /** Stops per courier whose trip leaves at this time (calculated route). */
   trips: Array<{ courier: string; stops: number }>;
   /** How many orders got their time another way. */
@@ -36,6 +42,19 @@ export interface PackDeadline {
 }
 
 const pieces = (o: Order) => o.withRaisins + o.withoutRaisins;
+
+/**
+ * Spoed bij inpakken (Mark, 14 december): a delivery the customer wants at a fixed early time ("vóór 10:00").
+ * Returns that time ("10:00"), or "" for an order without hurry.
+ */
+export function rushUntil(order: Order): string {
+  return isDelivery(order) && isEarly(order) ? toHhmm(orderWindow(order)[1]) : "";
+}
+
+/** Boxes an order goes out in: what the packer asked labels for, otherwise full boxes plus one for the rest. */
+export function orderBoxCount(state: DashboardState, order: Order) {
+  return boxCount(order, state.printJobs?.find((j) => j.orderId === order.id));
+}
 
 function validTime(text: string | undefined): string {
   const m = toMinutes(text ?? "");
@@ -78,6 +97,8 @@ export function packDeadlines(state: DashboardState, date: string): PackDeadline
         total: 0,
         packedOrders: 0,
         packedTotal: 0,
+        boxes: 0,
+        rush: [],
         trips: [],
         counts: { "zonder-route": 0, "niet-ingedeeld": 0, afhalen: 0, popup: 0 }
       } satisfies PackDeadline);
@@ -85,10 +106,11 @@ export function packDeadlines(state: DashboardState, date: string): PackDeadline
     group.withRaisins += order.withRaisins;
     group.withoutRaisins += order.withoutRaisins;
     group.total += pieces(order);
+    group.boxes += orderBoxCount(state, order).total;
     if (state.packing[order.id]?.packedBy) {
       group.packedOrders += 1;
       group.packedTotal += pieces(order);
-    }
+    } else if (rushUntil(order)) group.rush.push(order);
     if (source === "rit") {
       const trip = group.trips.find((t) => t.courier === courier);
       if (trip) trip.stops += 1;

@@ -4,7 +4,7 @@ import type { DashboardState, PrintJob } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { minBoxes, splitPieces, splitText, type BoxKind } from "../../utils/boxes";
 import { Icon, fieldLabel, ghostButton, primaryButton, secondaryButton, textAction } from "../../components/ui";
-import { DymoLabel, labelsFor, loadAutoPrint, printLabels, saveAutoPrint } from "./labels";
+import { DymoLabel, labelsFor, printLabels } from "./labels";
 import { jobStatus, timeOf } from "./station";
 
 const kindLabel: Record<BoxKind, string> = { met: "MET", zonder: "ZONDER" };
@@ -36,7 +36,6 @@ export interface StationLink {
  */
 export function LabelPanel({ state, order, onClose, station }: { state: DashboardState; order: Order; onClose: () => void; station?: StationLink }) {
   const [counts, setCounts] = useState<Record<BoxKind, number>>({ met: minBoxes(order.withRaisins), zonder: minBoxes(order.withoutRaisins) });
-  const [auto, setAuto] = useState(loadAutoPrint);
   // Sending the same labels again prints a second pile, so after a first send it asks first.
   const [confirmAgain, setConfirmAgain] = useState(false);
   const labels = labelsFor(state, order, counts);
@@ -157,20 +156,6 @@ export function LabelPanel({ state, order, onClose, station }: { state: Dashboar
           </>
         )}
       </div>
-      {station ? null : (
-        <label className="flex items-center gap-2 text-xs text-krent">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-krent"
-            checked={auto}
-            onChange={(e) => {
-              setAuto(e.target.checked);
-              saveAutoPrint(e.target.checked);
-            }}
-          />
-          Op dit apparaat meteen printen na Afronden
-        </label>
-      )}
       {/* Printing here is only offered while nothing went to the station yet (or it failed there). */}
       {station?.job && jobStatus(station.job) !== "mislukt" ? null : (
         <p className="text-[11px] text-muted">

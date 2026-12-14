@@ -434,6 +434,7 @@ interface PackingCardProps {
 function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, courier, packing, session, busy, onAct }: PackingCardProps) {
   const [askReopen, setAskReopen] = useState(false);
   const [justDone, setJustDone] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   // Clicks show at once (see useDashboard); the Sheet confirms them in the background.
   const view = packing;
   const mine = packing.claimedBy === session.name;
@@ -476,6 +477,14 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
     flyers ? "met flyers" : ""
   ].filter(Boolean);
 
+  const badges = [
+    rush ? <Badge key="spoed" tone="probleem">! Spoed · vóór {rush} bij de klant</Badge> : null,
+    order.customerType === "zakelijk" ? <Badge key="soort" tone="zacht">Zakelijk</Badge> : null,
+    order.customerType === "barter" ? <Badge key="soort" tone="zacht">Barter</Badge> : null,
+    order.customerType === "popup" ? <Badge key="soort" tone="aandacht">Pop-upvoorraad</Badge> : null,
+    mine && !done ? <NameTag key="wie" name={session.name} mine short /> : claimedByOther && !done ? <NameTag key="wie" name={packing.claimedBy} short suffix="is bezig" /> : null
+  ].filter(Boolean);
+
   // Afronden only opens the label panel; nothing prints until the packer presses the print button there.
   async function complete() {
     const pieces = order.withRaisins + order.withoutRaisins;
@@ -493,26 +502,24 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
       }`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={`truncate font-bold ${done ? "text-muted" : "text-krent"}`}>{order.locationName || order.contactPerson}</p>
-          <p className="mt-0.5 text-xs text-muted">{meta.join(" · ")}</p>
+        <div className="min-w-0 flex-1">
+          {/* On a phone the whole name shows; beside the "Ingepakt!" sticker it keeps clear of it. */}
+          <p className={`break-words font-bold sm:truncate ${done ? "pr-36 text-muted sm:pr-0" : "text-krent"}`}>{order.locationName || order.contactPerson}</p>
+          {/* On a phone the badges get their own line under the name: beside it they squeezed the name and the contact into a strip. */}
+          {badges.length ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">{badges}</div> : null}
+          <p className="mt-0.5 text-xs text-muted max-sm:mt-1.5">{meta.join(" · ")}</p>
           {order.category !== "popup" || isDelivery(order) ? <DeliveryContactLine className="mt-1" contact={deliveryContact(order, state.meta[order.id])} /> : null}
         </div>
         {/* Room for the "Ingepakt!" sticker, so it does not cover the badges. */}
-        <div className={`flex shrink-0 flex-wrap items-center justify-end gap-1.5 ${done ? "pr-36" : ""}`}>
-          {rush ? <Badge tone="probleem">! Spoed · vóór {rush} bij de klant</Badge> : null}
-          {order.customerType === "zakelijk" ? <Badge tone="zacht">Zakelijk</Badge> : null}
-          {order.customerType === "barter" ? <Badge tone="zacht">Barter</Badge> : null}
-          {order.customerType === "popup" ? <Badge tone="aandacht">Pop-upvoorraad</Badge> : null}
-          {mine && !done ? <NameTag name={session.name} mine short /> : claimedByOther && !done ? <NameTag name={packing.claimedBy} short suffix="is bezig" /> : null}
-        </div>
+        <div className={`hidden shrink-0 flex-wrap items-center justify-end gap-1.5 sm:flex ${done ? "pr-36" : ""}`}>{badges}</div>
       </div>
       {done ? <Sticker tone="kerst" slap={justDone} className="pointer-events-none absolute -top-3 right-3">Ingepakt!</Sticker> : null}
 
       {note ? (
-        <Note className="line-clamp-2">
-          <span title={note}>{note}</span>
-        </Note>
+        // Two lines, and the whole remark with a tap: on a phone there is no hovering to read the rest.
+        <button type="button" className="text-left" aria-expanded={noteOpen} title={noteOpen ? undefined : note} onClick={() => setNoteOpen((open) => !open)}>
+          <Note className={noteOpen ? "" : "line-clamp-2"}>{note}</Note>
+        </button>
       ) : null}
       {/* Not an oliebol: the Christmas ornament that comes with Danspartner and up. Easy to forget, so it stands on the card. */}
       {order.oliebal ? (

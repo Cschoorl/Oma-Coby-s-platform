@@ -128,7 +128,7 @@ export function DymoLabel({ label }: { label: LabelData }) {
         style={{ height: "13mm", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}
       >
         <span className="font-serif font-bold tabular-nums leading-none" style={{ fontSize: "11mm" }}>
-          {box.count}
+          {box.count || "Extra"}
         </span>
         <span className="font-display uppercase leading-none tracking-wide" style={{ fontSize: "6.4mm" }}>
           {kindText[box.kind]}

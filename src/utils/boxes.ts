@@ -5,7 +5,7 @@ export type BoxKind = "met" | "zonder";
 
 export interface Box {
   kind: BoxKind;
-  /** Oliebollen in this box. */
+  /** Oliebollen in this box; 0 for an extra box the packer added. */
   count: number;
   /** 1-based number within the whole order: MET boxes first, then ZONDER. */
   number: number;
@@ -19,15 +19,27 @@ export function minBoxes(pieces: number, max = MAX_PER_DOOS): number {
 }
 
 /**
- * Splits `pieces` over `boxes` boxes as evenly as possible (120 in 3 → 40, 40, 40; 51 in 2 → 26, 25),
- * so there is never a box with one lonely oliebol. Fewer boxes than the minimum are raised to it.
+ * Splits `pieces` over boxes the way packers fill them (Inpakken, 14 december): full boxes first, the rest in one
+ * last box (120 → 50, 50, 20; 355 → seven of 50 and one of 5). Never spread evenly. When the packer asks for more
+ * boxes than that, each extra box is a 0: a label that only says "extra", because nobody knows what went in.
+ * Fewer than the minimum is raised to it.
  */
 export function splitPieces(pieces: number, boxes = minBoxes(pieces), max = MAX_PER_DOOS): number[] {
   if (pieces <= 0) return [];
-  const n = Math.min(pieces, Math.max(boxes, minBoxes(pieces, max)));
-  const base = Math.floor(pieces / n);
-  const extra = pieces % n;
-  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+  const rest = pieces % max;
+  const filled = [...Array.from({ length: Math.floor(pieces / max) }, () => max), ...(rest ? [rest] : [])];
+  return [...filled, ...Array.from({ length: Math.max(0, boxes - filled.length) }, () => 0)];
+}
+
+/** "12 × 50 + 41" or "2 × 50 + 20 + 1 extra": a split in a few words, equal boxes together. */
+export function splitText(split: number[]): string {
+  const runs: Array<[number, number]> = [];
+  for (const count of split) {
+    const last = runs[runs.length - 1];
+    if (last && last[0] === count) last[1] += 1;
+    else runs.push([count, 1]);
+  }
+  return runs.map(([count, n]) => (count === 0 ? `${n} extra` : n > 1 ? `${n} × ${count}` : `${count}`)).join(" + ");
 }
 
 /** The boxes of one order with their numbering; `counts` overrides the number of boxes per kind. */
@@ -45,11 +57,11 @@ export function orderBoxes(order: Pick<Order, "withRaisins" | "withoutRaisins">,
  * How many boxes an order leaves the loods in: what the packer printed labels for (`printed`, boxes per kind),
  * otherwise the fewest that fit. `text` reads "3 dozen: 2 MET, 1 ZONDER" or "1 doos MET".
  */
-export function boxCount(order: Pick<Order, "withRaisins" | "withoutRaisins">, printed?: Partial<Record<BoxKind, number>>): { total: number; text: string } {
+export function boxCount(order: Pick<Order, "withRaisins" | "withoutRaisins">, printed?: Partial<Record<BoxKind, number>>): { total: number; met: number; zonder: number; text: string } {
   const boxes = orderBoxes(order, printed);
   const met = boxes.filter((b) => b.kind === "met").length;
   const zonder = boxes.length - met;
   const doos = (n: number) => `${n} ${n === 1 ? "doos" : "dozen"}`;
   const text = met && zonder ? `${doos(boxes.length)}: ${met} MET, ${zonder} ZONDER` : boxes.length ? `${doos(boxes.length)} ${met ? "MET" : "ZONDER"}` : "";
-  return { total: boxes.length, text };
+  return { total: boxes.length, met, zonder, text };
 }

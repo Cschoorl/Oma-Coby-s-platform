@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { LABEL_SIZE, MAX_PER_DOOS } from "../../config";
 import type { DashboardState, PrintJob } from "../../types/dashboard";
 import type { Order } from "../../types/order";
-import { minBoxes, splitPieces, type BoxKind } from "../../utils/boxes";
+import { minBoxes, splitPieces, splitText, type BoxKind } from "../../utils/boxes";
 import { Icon, fieldLabel, ghostButton, primaryButton, textAction } from "../../components/ui";
 import { DymoLabel, labelsFor, loadAutoPrint, printLabels, saveAutoPrint } from "./labels";
 import { jobStatus, timeOf } from "./station";
@@ -10,13 +10,13 @@ import { jobStatus, timeOf } from "./station";
 const kindLabel: Record<BoxKind, string> = { met: "MET", zonder: "ZONDER" };
 const doos = (n: number) => `${n} ${n === 1 ? "doos" : "dozen"}`;
 
-/** "3 dozen MET (40 · 40 · 40) en 1 doos ZONDER (30)": how to split an order while packing. */
+/** "3 dozen MET (2 × 50 + 20) en 1 doos ZONDER (30)": how to split an order while packing. */
 export function boxPlan(order: Pick<Order, "withRaisins" | "withoutRaisins">): string {
   return (["met", "zonder"] as const)
     .map((kind) => {
       const pieces = kind === "met" ? order.withRaisins : order.withoutRaisins;
       const split = splitPieces(pieces);
-      return split.length ? `${doos(split.length)} ${kindLabel[kind]} (${split.join(" · ")})` : "";
+      return split.length ? `${doos(split.length)} ${kindLabel[kind]} (${splitText(split)})` : "";
     })
     .filter(Boolean)
     .join(" en ");
@@ -80,7 +80,7 @@ export function LabelPanel({ state, order, onClose, station }: { state: Dashboar
                   +
                 </button>
               </span>
-              <span className="text-xs tabular-nums text-muted">{splitPieces(pieces, n).join(" · ")}</span>
+              <span className="text-xs tabular-nums text-muted">{splitText(splitPieces(pieces, n))}</span>
             </div>
           );
         })}

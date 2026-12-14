@@ -37,7 +37,7 @@ import { effectiveCourier, effectiveNote } from "../../utils/orderUtils";
 import { minBoxes } from "../../utils/boxes";
 import { byRoute, labelsFor, loadAutoPrint, printLabels } from "./labels";
 import { LabelPanel, boxPlan, type StationLink } from "./LabelPanel";
-import { isStationDevice, jobStatus, stationOnline } from "./station";
+import { isStationDevice, jobStatus, stationOnline, waitingJob } from "./station";
 import type { PrintRequest } from "../../types/dashboard";
 import { PackingNotes } from "./PackingNotes";
 import { PackDeadlines } from "./PackDeadlines";
@@ -134,8 +134,13 @@ export function PackingPage({ state, session, run }: PackingPageProps) {
 
   /** The box labels of these orders, one job per order, to the printstation. */
   function sendLabels(orders: Order[], key: string) {
-    const items: PrintRequest[] = orders.map((o) => ({ orderId: o.id, met: minBoxes(o.withRaisins), zonder: minBoxes(o.withoutRaisins) })).filter((i) => i.met + i.zonder > 0);
-    if (items.length === 0) return;
+    const all = orders.map((o) => ({ orderId: o.id, met: minBoxes(o.withRaisins), zonder: minBoxes(o.withoutRaisins) })).filter((i) => i.met + i.zonder > 0);
+    // Orders whose labels still wait for the station are not asked for again: that would print them twice.
+    const items: PrintRequest[] = all.filter((i) => !waitingJob(state.printJobs, i.orderId));
+    if (items.length === 0) {
+      if (all.length) toast("Deze labels staan al in de wachtrij van het printstation.");
+      return;
+    }
     const count = items.reduce((sum, i) => sum + i.met + i.zonder, 0);
     void act(key, () => backend.requestLabels(session, items), patches.printRequest(items, session.name)).then((ok) => {
       if (ok) toast(stationMode?.online ? `${count} labels naar het printstation gestuurd.` : `${count} labels in de wachtrij; ze komen eruit zodra het printstation aan staat.`);
@@ -403,7 +408,7 @@ function labelButtonText(station: StationLink | undefined, labelCount: number): 
   if (!station?.job) return `Labels printen · ${labelCount}`;
   switch (jobStatus(station.job)) {
     case "gedaan":
-      return "✓ Geprint · opnieuw";
+      return "✓ Geprint op de DYMO";
     case "mislukt":
       return "! Printen mislukt · opnieuw";
     default:
@@ -444,6 +449,8 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
         job: state.printJobs?.find((j) => j.orderId === order.id),
         online: stationMode.online,
         send: (boxes) => {
+          // Two taps, or Afronden and then "Naar de DYMO": the first request is still waiting, so this one is not sent.
+          if (waitingJob(state.printJobs, order.id)) return;
           const items: PrintRequest[] = [{ orderId: order.id, ...boxes }];
           void onAct(`${order.id}-labels`, () => backend.requestLabels(session, items), patches.printRequest(items, session.name));
         }

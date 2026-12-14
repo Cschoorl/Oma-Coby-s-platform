@@ -6,7 +6,7 @@ import type { DashboardState, PrintJob } from "../../types/dashboard";
 import { Icon, Notice, cardClass, chipButton, fieldLabel, secondaryButton, toast } from "../../components/ui";
 import { StationSetup } from "./StationSetup";
 import { labelsFor, printLabels, type LabelData } from "./labels";
-import { HEARTBEAT_MS, deviceName, isStationDevice, jobStatus, saveStationDevice, startedByIcon, timeOf } from "./station";
+import { HEARTBEAT_MS, deviceName, isStationDevice, jobStatus, saveStationDevice, startedByIcon, timeOf, withoutRepeats } from "./station";
 
 /*
  * The printstation: the laptop with the DYMO on USB keeps this page open. Packers press Afronden or
@@ -86,7 +86,7 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
     }
     const mine = list.filter((j) => claimed.includes(j.id));
     try {
-      const labels = mine.flatMap(labelsOf);
+      const labels = withoutRepeats(mine).flatMap(labelsOf);
       // All waiting jobs in one go: one print job for the DYMO, and Chrome allows only a few prints in a row without a click.
       if (labels.length) await printLabels(labels);
     } catch (err) {

@@ -3,7 +3,7 @@ import { LABEL_SIZE, MAX_PER_DOOS } from "../../config";
 import type { DashboardState, PrintJob } from "../../types/dashboard";
 import type { Order } from "../../types/order";
 import { minBoxes, splitPieces, splitText, type BoxKind } from "../../utils/boxes";
-import { Icon, fieldLabel, ghostButton, primaryButton, textAction } from "../../components/ui";
+import { Icon, fieldLabel, ghostButton, primaryButton, secondaryButton, textAction } from "../../components/ui";
 import { DymoLabel, labelsFor, loadAutoPrint, printLabels, saveAutoPrint } from "./labels";
 import { jobStatus, timeOf } from "./station";
 
@@ -37,6 +37,8 @@ export interface StationLink {
 export function LabelPanel({ state, order, onClose, station }: { state: DashboardState; order: Order; onClose: () => void; station?: StationLink }) {
   const [counts, setCounts] = useState<Record<BoxKind, number>>({ met: minBoxes(order.withRaisins), zonder: minBoxes(order.withoutRaisins) });
   const [auto, setAuto] = useState(loadAutoPrint);
+  // Sending the same labels again prints a second pile, so after a first send it asks first.
+  const [confirmAgain, setConfirmAgain] = useState(false);
   const labels = labelsFor(state, order, counts);
 
   const rows = (["met", "zonder"] as const)
@@ -90,26 +92,70 @@ export function LabelPanel({ state, order, onClose, station }: { state: Dashboar
 
       {station ? <JobStatus job={station.job} online={station.online} /> : null}
 
+      {station && confirmAgain ? (
+        <div className="grid gap-2 rounded-md bg-gouwe-50 p-3" role="alert">
+          <p className="text-sm text-gouwe-ink">
+            <b>Nog een keer printen?</b> Er komen dan {labels.length} {labels.length === 1 ? "label" : "labels"} extra uit de DYMO. Alleen doen als er een label kwijt of kapot is.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={secondaryButton}
+              onClick={() => {
+                setConfirmAgain(false);
+                station.send(counts);
+              }}
+            >
+              <Icon name="print" />
+              Ja, print {labels.length} opnieuw
+            </button>
+            <button type="button" className={ghostButton} onClick={() => setConfirmAgain(false)}>
+              Nee
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         {station ? (
+          !station.job || jobStatus(station.job) === "mislukt" ? (
+            // Nothing printed yet (or it failed there): sending is the main thing to do.
+            <>
+              <button type="button" className={primaryButton} onClick={() => station.send(counts)}>
+                <Icon name="print" />
+                {station.job ? "Opnieuw naar de DYMO" : "Naar de DYMO"} · {labels.length}
+              </button>
+              <button type="button" className={textAction} onClick={() => void printLabels(labels)}>
+                Hier printen
+              </button>
+              <button type="button" className={ghostButton} onClick={onClose}>
+                Klaar
+              </button>
+            </>
+          ) : (
+            // Already sent (waiting or printed): done is the main thing; a second pile only on purpose.
+            <>
+              <button type="button" className={primaryButton} onClick={onClose}>
+                Klaar
+              </button>
+              {jobStatus(station.job) === "gedaan" && !confirmAgain ? (
+                <button type="button" className={textAction} onClick={() => setConfirmAgain(true)}>
+                  Nog een keer printen
+                </button>
+              ) : null}
+            </>
+          )
+        ) : (
           <>
-            <button type="button" className={primaryButton} onClick={() => station.send(counts)}>
+            <button type="button" className={primaryButton} onClick={() => void printLabels(labels)}>
               <Icon name="print" />
-              {station.job ? "Opnieuw naar de DYMO" : "Naar de DYMO"} · {labels.length}
+              Print {labels.length} {labels.length === 1 ? "label" : "labels"}
             </button>
-            <button type="button" className={textAction} onClick={() => void printLabels(labels)}>
-              Hier printen
+            <button type="button" className={ghostButton} onClick={onClose}>
+              Klaar
             </button>
           </>
-        ) : (
-          <button type="button" className={primaryButton} onClick={() => void printLabels(labels)}>
-            <Icon name="print" />
-            Print {labels.length} {labels.length === 1 ? "label" : "labels"}
-          </button>
         )}
-        <button type="button" className={ghostButton} onClick={onClose}>
-          Klaar
-        </button>
       </div>
       {station ? null : (
         <label className="flex items-center gap-2 text-xs text-krent">
@@ -125,9 +171,13 @@ export function LabelPanel({ state, order, onClose, station }: { state: Dashboar
           Op dit apparaat meteen printen na Afronden
         </label>
       )}
-      <p className="text-[11px] text-muted">
-        {station ? "Hier printen? " : ""}Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm, "99014 Shipping"), schaal 100%.
-      </p>
+      {/* Printing here is only offered while nothing went to the station yet (or it failed there). */}
+      {station?.job && jobStatus(station.job) !== "mislukt" ? null : (
+        <p className="text-[11px] text-muted">
+          {station ? "Hier printen? " : ""}Kies in het printvenster de DYMO LabelWriter 450 met papier {LABEL_SIZE.name} ({LABEL_SIZE.heightMm} × {LABEL_SIZE.widthMm} mm, "99014 Shipping"), schaal
+          100%.
+        </p>
+      )}
     </section>
   );
 }
@@ -168,7 +218,10 @@ function JobStatus({ job, online }: { job?: PrintJob; online: boolean }) {
         </p>
       ) : (
         <p className="rounded-md bg-gouwe-50 px-3 py-2 text-sm text-gouwe-ink" role="status">
-          <b>~ {boxes} {word} in de wachtrij.</b> Het printstation staat nu niet aan; ze komen eruit zodra het aan staat. Haast? Print ze hier.
+          <b>
+            ~ {boxes} {word} in de wachtrij.
+          </b>{" "}
+          Het printstation staat nu niet aan; ze komen eruit zodra het aan staat. Haast? Print ze hier.
         </p>
       );
   }

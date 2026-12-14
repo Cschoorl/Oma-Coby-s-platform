@@ -184,9 +184,11 @@ export async function printLabels(labels: LabelData[]): Promise<void> {
   flushSync(() =>
     root!.render(
       <>
-        {labels.map((l) => (
+        {/* Keyed by position: the same order can be in one print twice (two requests), and with equal keys
+            React kept labels of the previous print on the page, so they came out of the DYMO again. */}
+        {labels.map((l, i) => (
           <div
-            key={`${l.orderId}-${l.box.number}`}
+            key={i}
             className="oc-label-page"
             style={{ width: `${LABEL_SIZE.heightMm}mm`, height: `${LABEL_SIZE.widthMm}mm` }}
           >

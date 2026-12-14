@@ -214,23 +214,3 @@ export async function printLabels(labels: LabelData[]): Promise<void> {
   window.addEventListener("afterprint", done);
   window.print();
 }
-
-const AUTO_KEY = "omacoby-labels-autoprint";
-
-/** Per device: print the labels straight after Afronden (handy at a fixed packing table with the DYMO). */
-export function loadAutoPrint(): boolean {
-  try {
-    return localStorage.getItem(AUTO_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function saveAutoPrint(on: boolean) {
-  try {
-    if (on) localStorage.setItem(AUTO_KEY, "1");
-    else localStorage.removeItem(AUTO_KEY);
-  } catch {
-    // Storage blocked: the choice lasts until the page reloads.
-  }
-}

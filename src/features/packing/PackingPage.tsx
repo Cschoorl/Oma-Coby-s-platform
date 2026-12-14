@@ -35,7 +35,7 @@ import { NameTag, firstName } from "../../components/Avatar";
 import { formatChangeTime } from "../../lib/orderChanges";
 import { effectiveCourier, effectiveNote } from "../../utils/orderUtils";
 import { minBoxes } from "../../utils/boxes";
-import { byRoute, labelsFor, loadAutoPrint, printLabels } from "./labels";
+import { byRoute, labelsFor, printLabels } from "./labels";
 import { LabelPanel, boxPlan, type StationLink } from "./LabelPanel";
 import { isStationDevice, jobStatus, stationOnline, waitingJob } from "./station";
 import type { PrintRequest } from "../../types/dashboard";
@@ -476,17 +476,13 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
     flyers ? "met flyers" : ""
   ].filter(Boolean);
 
+  // Afronden only opens the label panel; nothing prints until the packer presses the print button there.
   async function complete() {
     const pieces = order.withRaisins + order.withoutRaisins;
     setJustDone(true);
     onLabels(true);
     toast(`Ingepakt! ${oudjesLine(pieces)}`);
-    if (!station && loadAutoPrint()) void printLabels(labelsFor(state, order));
-    if (!(await onAct(`${order.id}-complete`, () => backend.complete(session, order.id), patches.complete(order.id, session.name)))) {
-      setJustDone(false);
-      return;
-    }
-    station?.send({ met: minBoxes(order.withRaisins), zonder: minBoxes(order.withoutRaisins) });
+    if (!(await onAct(`${order.id}-complete`, () => backend.complete(session, order.id), patches.complete(order.id, session.name)))) setJustDone(false);
   }
 
   return (

@@ -22,7 +22,7 @@ Dit bestand beschrijft wat er op de branch `feat/labels-avatars-planning` staat 
   - Per soort het aantal dozen, met − en +. Het minimum is het aantal dat nodig is om onder de 50 te blijven. Meer mag, bijvoorbeeld als iemand kleinere dozen pakte.
   - Een voorbeeld van label 1 op ware verhouding.
   - De knop *Print N labels*. Die opent het printvenster van de browser met één label per pagina.
-  - Het vinkje *Op dit apparaat meteen printen na Afronden*. Staat het aan, dan gaat het printvenster direct na Afronden open. Dit wordt per apparaat onthouden (`localStorage`, sleutel `omacoby-labels-autoprint`).
+  - Afronden zelf print niets: de labels komen pas als de inpakker op de printknop drukt (sinds 14 december; het vinkje *meteen printen na Afronden* is weg).
 - De order blijft in beeld zolang het paneel open is, ook bij het filter *Te doen*. Met *Klaar* gaat het paneel dicht.
 - Bij een ingepakte order staat de link *Labels printen*, zodat je later opnieuw kunt printen.
 - In de balk boven de orders staat *Labels (N)*. Die print alle labels van de gekozen leverdag (en het gekozen klanttype) in routevolgorde: afhalen achteraan, dan per bezorger op stopvolgorde. Dezelfde volgorde als de pakbonnen.

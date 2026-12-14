@@ -7,11 +7,11 @@ rolt op die laptop uit de printer. Het onderzoek dat hieraan voorafging staat in
 
 ## Zo werkt het
 
-1. Een inpakker drukt op zijn telefoon op **Afronden**. Het dashboard zet meteen een printopdracht in de
-   Google Sheet (tabblad *Printopdrachten*), met het aantal dozen MET en ZONDER. In het labelpaneel staat
-   *2 labels gaan naar de DYMO…*. Met **Naar de DYMO** of **Opnieuw naar de DYMO** stuur je ze (nog eens),
-   ook met een ander aantal dozen. **Labels (N)** boven de lijst stuurt alle labels van de leverdag, in
-   routevolgorde, één opdracht per order.
+1. Een inpakker drukt op zijn telefoon op **Afronden**. Daarna gaat het labelpaneel open; er wordt nog
+   niets geprint. Pas met **Naar de DYMO** zet het dashboard een printopdracht in de Google Sheet (tabblad
+   *Printopdrachten*), met het aantal dozen MET en ZONDER, en staat er *2 labels gaan naar de DYMO…*. Met
+   **Opnieuw naar de DYMO** stuur je ze nog eens, ook met een ander aantal dozen. **Labels (N)** boven de
+   lijst stuurt alle labels van de leverdag, in routevolgorde, één opdracht per order.
 2. Op de laptop in de loods staat de pagina **Printstation** (`#/printstation`) open en aan. Die ziet de
    opdracht bij de volgende verversing (het dashboard vraagt elke 3 seconden of er iets nieuw is), neemt
    hem (zodat een tweede laptop hem nooit ook print) en print alle wachtende labels in één keer.
@@ -83,7 +83,7 @@ Getest op 7 december 2026 in **demo-modus** (zonder Sheet) in de browser, met é
 printstation en een tweede op telefoonbreedte. `window.print` was daarbij vervangen door een stukje
 testcode dat telt wat er geprint zou zijn:
 
-- Afronden op de telefoon → het station print 2 labels binnen een paar seconden → de telefoon ziet *geprint om …*.
+- Afronden en *Naar de DYMO* op de telefoon → het station print 2 labels binnen een paar seconden → de telefoon ziet *geprint om …*.
 - Printen mislukt op het station → de telefoon ziet de fout → *Opnieuw* op het station maakt het weer goed.
 - *Labels (8)* van een leverdag → 4 opdrachten, in één keer geprint als 8 labels in routevolgorde.
 - Station uit → badge *~ uit*, labels *in de wachtrij* → station aan → ze worden alsnog geprint.

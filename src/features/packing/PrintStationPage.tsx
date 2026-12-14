@@ -6,7 +6,7 @@ import type { DashboardState, PrintJob } from "../../types/dashboard";
 import { Icon, Notice, cardClass, chipButton, fieldLabel, secondaryButton, toast } from "../../components/ui";
 import { StationSetup } from "./StationSetup";
 import { labelsFor, printLabels, type LabelData } from "./labels";
-import { HEARTBEAT_MS, deviceName, isStationDevice, jobStatus, saveStationDevice, timeOf } from "./station";
+import { HEARTBEAT_MS, deviceName, isStationDevice, jobStatus, saveStationDevice, startedByIcon, timeOf } from "./station";
 
 /*
  * The printstation: the laptop with the DYMO on USB keeps this page open. Packers press Afronden or
@@ -38,6 +38,9 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
   // On: through the start file, or switched on here earlier. Remembered per device, so a restart keeps it on.
   const [on, setOn] = useState(() => launched || isStationDevice());
   const [showSetup, setShowSetup] = useState(false);
+  // Opened in the normal browser instead of through the start icon: every label then waits for a click in the
+  // print dialog, and while that dialog is open the page stands still, so the phones see the station as off.
+  const [byIcon] = useState(() => startedByIcon(launched));
   const [since, setSince] = useState(() => stampOf(new Date(Date.now() - CATCH_UP_MINUTES * 60_000)));
   const [error, setError] = useState("");
   const [printing, setPrinting] = useState(false);
@@ -230,6 +233,14 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
         <p className="text-xs text-muted">Laat dit venster in beeld en de laptop aan de stroom. In een tabblad op de achtergrond of met de klep dicht print het niet.</p>
       </section>
 
+      {byIcon ? null : (
+        <Notice tone="warning">
+          <b>Open het printstation met het startpictogram.</b> Dit venster is je gewone browser: daar wacht elk label op een klik in het printvenster, en zolang dat openstaat valt het station stil.{" "}
+          <button type="button" className="font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>
+            Zo maak je het pictogram
+          </button>
+        </Notice>
+      )}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
       {due.length > 0 ? (

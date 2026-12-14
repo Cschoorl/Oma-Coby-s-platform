@@ -12,6 +12,20 @@ export const HEARTBEAT_MS = 60_000;
 export const STATION_ONLINE_MS = 150_000;
 
 const DEVICE_KEY = "omacoby-printstation";
+const WINDOW_KEY = "omacoby-printstation-venster";
+
+/**
+ * Was this window opened by the start icon or start file (?station=1)? Remembered for the window only
+ * (sessionStorage), so a bookmark in the normal Chrome is still told apart after a reload there.
+ */
+export function startedByIcon(launchedNow: boolean): boolean {
+  try {
+    if (launchedNow) sessionStorage.setItem(WINDOW_KEY, "1");
+    return sessionStorage.getItem(WINDOW_KEY) === "1";
+  } catch {
+    return launchedNow;
+  }
+}
 
 export type JobStatus = "wacht" | "gedaan" | "mislukt";
 

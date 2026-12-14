@@ -13,6 +13,11 @@ import { appLink } from "../../lib/router";
 type System = "windows" | "mac";
 
 const PROFILE = "OmaCoby-Printstation";
+/**
+ * Chrome must not treat the station as a page in the background: not when the window is covered by another
+ * window, and not by slowing down its timers. Otherwise it stops listening and the phones see "uit".
+ */
+const KEEP_RUNNING = "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling";
 
 function stationUrl(): string {
   return appLink("/printstation?station=1");
@@ -39,18 +44,25 @@ export function windowsStarter(url: string): string {
     "rem De DYMO wordt de standaardprinter, en Windows wisselt die niet meer zelf.",
     'reg add "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows" /v LegacyDefaultPrinterMode /t REG_DWORD /d 1 /f >nul 2>&1',
     `powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = Get-Printer | Where-Object { $_.Name -like '*DYMO*' } | Select-Object -First 1; if ($p) { (New-Object -ComObject WScript.Network).SetDefaultPrinter($p.Name); Write-Host ('Standaardprinter: ' + $p.Name) } else { Write-Host 'Let op: geen DYMO gevonden. Sluit hem aan en start dit bestand opnieuw.'; Start-Sleep -Seconds 8 }"`,
-    'start "" "%B%" --user-data-dir="%PROFIEL%" --kiosk-printing --no-first-run --app="%URL%"',
+    `start "" "%B%" --user-data-dir="%PROFIEL%" --kiosk-printing --no-first-run ${KEEP_RUNNING} --app="%URL%"`,
     ""
   ].join("\r\n");
 }
 
-/** One line for Terminal on a Mac: the DYMO as default printer with paper 99014, and a start icon on the desktop. */
+/**
+ * One line for Terminal on a Mac: the DYMO as default printer with paper 99014, and the app "Printstation Oma Coby"
+ * on the desktop. That app opens the printstation in a Chrome of its own (own profile, printing without a dialog),
+ * whatever browser is the default, and keeps the Mac awake with caffeinate for as long as that window is open
+ * (Marks MacBook slept after 105 minutes, 14 december). Closing the window lets the Mac sleep as usual again.
+ */
 export function macStarter(url: string): string {
-  const open = `open -na \\"Google Chrome\\" --args --user-data-dir=\\"$HOME/Library/Application Support/${PROFILE}\\" --kiosk-printing --no-first-run --app=\\"${url}\\"`;
+  const open = `open -na \\"Google Chrome\\" --args --user-data-dir=\\"$HOME/Library/Application Support/${PROFILE}\\" --kiosk-printing --no-first-run ${KEEP_RUNNING} --app=\\"${url}\\"`;
+  const awake = `sleep 5; P=$(pgrep -f \\"[M]acOS/Google Chrome --user-data-dir=.*${PROFILE}\\" | head -n 1); if [ -n \\"$P\\" ]; then caffeinate -dis -w $P > /dev/null 2>&1 & fi`;
   return [
     `P=$(lpstat -p 2>/dev/null | awk '/DYMO/{print $2; exit}')`,
     `if [ -n "$P" ]; then lpoptions -d "$P" >/dev/null; lpoptions -p "$P" -o media=w154h286.2 >/dev/null; echo "Standaardprinter: $P"; else echo "Let op: geen DYMO gevonden. Sluit hem aan en plak deze regel opnieuw."; fi`,
-    `osacompile -o "$HOME/Desktop/Printstation Oma Coby.app" -e 'do shell script "${open}"' && echo "Klaar: dubbelklik Printstation Oma Coby op je bureaublad."`
+    `rm -rf "$HOME/Desktop/Printstation Oma Coby.app"`,
+    `osacompile -o "$HOME/Desktop/Printstation Oma Coby.app" -e 'do shell script "${open}; ${awake}"' && echo "Klaar: dubbelklik Printstation Oma Coby op je bureaublad."`
   ].join("; ");
 }
 
@@ -108,8 +120,8 @@ export function StationSetup({ onSwitchOn, compact = false }: { onSwitchOn: () =
           </button>
         </span>
       </>,
-      <>Dubbelklik op het bureaublad op Printstation Oma Coby. Log in als inpakker en druk op Testlabel.</>,
-      <>Laat de laptop aan de stroom en de klep open. Na een herstart: dubbelklik weer op Printstation Oma Coby.</>
+      <>Dubbelklik op het bureaublad op Printstation Oma Coby, ook als Chrome je gewone browser is: het opent een eigen venster dat zonder printvenster print en de Mac wakker houdt. Log in als inpakker en druk op Testlabel.</>,
+      <>Laat de laptop aan de stroom en de klep open, en open het printstation nooit via een bladwijzer in je gewone Chrome. Na een herstart: dubbelklik weer op Printstation Oma Coby.</>
     ]
   };
 

@@ -2649,23 +2649,41 @@ function readBusiness_() {
   });
 }
 
-/** Confirmed requests as order rows (dashboard field names), skipping numbers the order list already has. */
+/**
+ * Confirmed requests as order rows (dashboard field names), skipping numbers the order list already has.
+ * Every confirmed request also tells its row what goes in the box besides the oliebollen: the package
+ * ("Danspartner") and, from Danspartner up, one Oma Coby's Oliebal (the Christmas ornament). A request whose
+ * number is already in the order list gets those two on the row that is there (`orders` is changed in place).
+ */
 function businessOrderRows_(orders) {
   const known = {};
-  orders.forEach(function (o) { known[String(o.order_id)] = true; });
+  orders.forEach(function (o) { known[String(o.order_id)] = o; });
+  let info = null;
+  const out = [];
   // A donation without oliebollen has nothing to pack or deliver.
-  return readBusiness_().filter(function (b) { return b.status === 'bevestigd' && !known[b.id] && b.totals.oliebollen > 0; }).map(function (b) {
+  readBusiness_().filter(function (b) { return b.status === 'bevestigd' && b.totals.oliebollen > 0; }).forEach(function (b) {
+    info = info || businessInfo_();
+    const pkg = businessPackage_(b, info);
+    // Same rule as businessToOrder in src/features/business/business.ts: rank 2 (Danspartner) and up.
+    const inBox = { pakket: pkg.key === 'zelf' ? '' : String(pkg.name || ''), oliebal: businessRank_(pkg) >= 2 ? 'Ja' : '' };
+    if (known[b.id]) {
+      known[b.id].pakket = inBox.pakket;
+      known[b.id].oliebal = inBox.oliebal;
+      return;
+    }
     const bezorgen = b.fulfilment === 'bezorgen';
-    return {
+    out.push({
       order_id: b.id, leverdatum: b.date, leverancier_naam: '', locatie_naam: b.company, contactpersoon: b.contact,
       telefoon: b.phone, email: b.email, adres: b.street, postcode: b.postalCode, plaats: b.city, geplande_tijd: '', status: 'open',
       oliebollen_met_krenten: b.withRaisins, oliebollen_zonder_krenten: b.withoutRaisins, extra_notities: b.remark,
       type_klant: 'Zakelijk', bedrag: b.totals.total, besteldatum: b.createdAt.slice(0, 10),
       afhalen_bezorgen: bezorgen ? 'Bezorgen' : 'Afhalen', flyers: b.flyers ? 'Ja' : 'Nee',
       bezorgomgeving: bezorgen ? BUSINESS_AREAS[b.area] || '' : '', bezorgmoment: bezorgen ? BUSINESS_MOMENTS[b.moment] : '',
+      pakket: inBox.pakket, oliebal: inBox.oliebal,
       _business: true
-    };
+    });
   });
+  return out;
 }
 
 /** Labels for the customer, the same as areaLabel in src/features/business/business.ts. */

@@ -85,7 +85,7 @@ export function PackingSlipsPage({ state, date: dateParam }: { state: DashboardS
                 ))}
               </div>
               <p className="mt-2 text-xs">
-                {[boxPlan(order), flyers ? "MET FLYERS" : "geen flyers", order.deliveryMoment].filter(Boolean).join(" · ")}
+                {[boxPlan(order), flyers ? "MET FLYERS" : "geen flyers", order.oliebal ? "MET OLIEBAL (kerstbal)" : "", order.deliveryMoment].filter(Boolean).join(" · ")}
               </p>
               {order.fulfilment === "bezorgen" ? (
                 <p className="mt-1 text-xs">

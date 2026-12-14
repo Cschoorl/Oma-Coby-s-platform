@@ -447,8 +447,10 @@ export function formatPostcode(value: string): string {
 }
 
 /** Een bevestigde aanvraag als order, zodat hij in Bestellingen, Inpakken en Routes staat. */
-export function businessToOrder(b: BusinessOrder): Order {
+/** `info` (the packages of now) tells which package the order has, and so whether an Oliebal goes in the box. */
+export function businessToOrder(b: BusinessOrder, info?: BusinessInfo): Order {
   const bezorgen = b.fulfilment === "bezorgen";
+  const pkg = info ? chosenPackage(b, info) : undefined;
   return {
     id: b.id,
     deliveryDate: b.date,
@@ -471,6 +473,9 @@ export function businessToOrder(b: BusinessOrder): Order {
     orderDate: b.createdAt.slice(0, 10),
     fulfilment: b.fulfilment === "afhalen" ? "afhalen" : "bezorgen",
     flyers: b.flyers ? "Ja" : "",
+    packageName: pkg?.name,
+    // Same rule as businessOrderRows_ in the script: Danspartner (rank 2) and up.
+    oliebal: packageRank(pkg) >= 2 || undefined,
     deliveryArea: bezorgen && b.area ? areaName(b.area) : undefined,
     deliveryMoment: bezorgen ? momentLabel[b.moment] : undefined
   };

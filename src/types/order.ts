@@ -41,6 +41,13 @@ export interface Order {
   pickupLocation?: string;
   /** "Ja, doe mij een aantal flyers" etc. */
   flyers?: string;
+  /** The package of a business order ("Danspartner"); empty below the first package and for other orders. */
+  packageName?: string;
+  /**
+   * One Oma Coby's Oliebal (the Christmas ornament, not an oliebol) goes in the box: a business order from
+   * Danspartner up. The script decides, from the request in the tab Zakelijke aanvragen.
+   */
+  oliebal?: boolean;
   /** E.g. "3 dozen" or "2 zakjes". */
   packaging?: string;
   /** E.g. "Amsterdam/Aalsmeer (€10 bezorgkosten)". */

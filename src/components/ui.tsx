@@ -104,10 +104,11 @@ export function Notice({ tone = "info", children }: { tone?: NoticeTone; childre
 }
 
 /** Opmerking van de klant: gouwe ouwe-tint, krent-tekst. */
-export function Note({ children, className = "" }: { children: ReactNode; className?: string }) {
+/** `label`: the small word in front; "Opmerking" unless it is something else to act on (e.g. "Erbij"). */
+export function Note({ children, className = "", label = "Opmerking" }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <p className={`rounded-md bg-gouwe-50 px-2.5 py-1.5 text-[13px] leading-snug text-krent ${className}`}>
-      <span className="mr-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-gouwe-ink">Opmerking</span>
+      <span className="mr-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-gouwe-ink">{label}</span>
       {children}
     </p>
   );

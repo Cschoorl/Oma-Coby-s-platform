@@ -991,7 +991,7 @@ function createDemoBackend(notice?: string): Backend {
     const sheetOrders = [...(await getOrders()), ...store.createdOrders];
     const known = new Set(sheetOrders.map((o) => o.id));
     // A donation without oliebollen has nothing to pack or deliver.
-    return [...sheetOrders, ...store.business.filter((b) => b.status === "bevestigd" && !known.has(b.id) && b.totals.oliebollen > 0).map(businessToOrder)].map((o) => applyOrderEdits(o, store.orderEdits[o.id]));
+    return [...sheetOrders, ...store.business.filter((b) => b.status === "bevestigd" && !known.has(b.id) && b.totals.oliebollen > 0).map((b) => businessToOrder(b, BUSINESS_DEFAULTS))].map((o) => applyOrderEdits(o, store.orderEdits[o.id]));
   }
 
   function mutate(fn: (store: DemoStore) => void) {

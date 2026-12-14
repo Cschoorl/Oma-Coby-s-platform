@@ -511,6 +511,12 @@ function PackingCard({ state, stationMode, labelsOpen, onLabels, order, note, co
           <span title={note}>{note}</span>
         </Note>
       ) : null}
+      {/* Not an oliebol: the Christmas ornament that comes with Danspartner and up. Easy to forget, so it stands on the card. */}
+      {order.oliebal ? (
+        <Note label="Erbij">
+          <b>1 Oma Coby's Oliebal</b> (de kerstbal){order.packageName ? `, hoort bij ${order.packageName}` : ""}. Leg hem in doos 1.
+        </Note>
+      ) : null}
 
       <div className={`grid grid-cols-3 gap-1.5 ${done ? "opacity-55" : ""}`}>
         {parts.map(({ part, label, count }) => {

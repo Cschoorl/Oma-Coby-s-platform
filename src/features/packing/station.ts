@@ -35,6 +35,25 @@ export function jobStatus(job: PrintJob): JobStatus {
   return job.printedAt ? "gedaan" : "wacht";
 }
 
+/** Is there already a request for this order that the station has not printed yet? Then a second one would print twice. */
+export function waitingJob(jobs: PrintJob[] | undefined, orderId: string): PrintJob | undefined {
+  return jobs?.find((j) => j.orderId === orderId && jobStatus(j) === "wacht");
+}
+
+/**
+ * The same order asked for twice before the station got to it (two taps, or Afronden and then "Naar de DYMO"):
+ * one of them is printed, the others are only taken off the queue.
+ */
+export function withoutRepeats(jobs: PrintJob[]): PrintJob[] {
+  const seen = new Set<string>();
+  return jobs.filter((j) => {
+    const key = `${j.orderId}|${j.met}|${j.zonder}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Is this device the printstation? Remembered per device, so a reload or restart keeps it on. */
 export function isStationDevice(): boolean {
   try {

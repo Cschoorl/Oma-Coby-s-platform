@@ -26,6 +26,9 @@ export interface GoogleSheetOrderRow {
   afhalen_bezorgen?: string;
   afhaallocatie?: string;
   flyers?: string;
+  /** Only on rows the script made from a confirmed business request. */
+  pakket?: string;
+  oliebal?: string;
   dozen_of_zakjes?: string;
   aantal_dozen?: number | string;
   aantal_zakjes?: number | string;
@@ -129,6 +132,8 @@ export function mapSheetRowToOrder(row: LooseRow, index = 0): Order {
     fulfilment: toFulfilment(row.afhalen_bezorgen),
     pickupLocation: text(row.afhaallocatie) || undefined,
     flyers: text(row.flyers) || undefined,
+    packageName: text(row.pakket) || undefined,
+    oliebal: /^ja/i.test(text(row.oliebal)) || undefined,
     packaging: toPackaging(row),
     deliveryArea: text(row.bezorgomgeving) || undefined,
     deliveryMoment: text(row.bezorgmoment) || undefined

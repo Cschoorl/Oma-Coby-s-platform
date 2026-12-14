@@ -184,7 +184,8 @@ export function PrintStationPage({ state, session, run, launched }: PrintStation
       moment: "",
       courier: "",
       stop: 0,
-      flyers: false
+      flyers: false,
+      oliebal: false
     };
     void printLabels([label]);
     toast("Testlabel naar de printer gestuurd.");

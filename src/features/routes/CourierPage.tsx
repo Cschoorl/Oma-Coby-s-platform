@@ -175,7 +175,7 @@ export function CourierPage({ state, session, run, name, date: dateParam }: Cour
                       <p className="text-sm text-oliebol">{stopAddress(order)}</p>
                       <DeliveryContactLine className="mt-0.5" contact={contact} />
                       <p className="mt-0.5 text-xs text-muted">
-                        {[eta ? `Verwacht ${eta}` : order.plannedTime && `Gepland ${order.plannedTime}`, order.deliveryMoment, order.packaging, /^ja/i.test(order.flyers ?? "") ? "met flyers" : "", order.status !== "open" ? order.status : ""]
+                        {[eta ? `Verwacht ${eta}` : order.plannedTime && `Gepland ${order.plannedTime}`, order.deliveryMoment, order.packaging, /^ja/i.test(order.flyers ?? "") ? "met flyers" : "", order.oliebal ? "met Oliebal (kerstbal)" : "", order.status !== "open" ? order.status : ""]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>

@@ -28,6 +28,8 @@ export interface LabelData {
   stop: number;
   /** Flyers go in the first box. */
   flyers: boolean;
+  /** The Oliebal (Christmas ornament) goes in this box. */
+  oliebal: boolean;
 }
 
 const WEEKDAYS = ["zo", "ma", "di", "wo", "do", "vr", "za"];
@@ -77,7 +79,8 @@ export function labelsFor(state: DashboardState, order: Order, counts?: Partial<
     moment: order.deliveryMoment || order.plannedTime,
     courier: pickup ? "" : courier,
     stop: pickup ? 0 : stop,
-    flyers: flyers && box.number === 1
+    flyers: flyers && box.number === 1,
+    oliebal: Boolean(order.oliebal) && box.number === 1
   }));
 }
 
@@ -147,6 +150,7 @@ export function DymoLabel({ label }: { label: LabelData }) {
             </>
           ) : null}
           {label.flyers ? <b> · flyers erin</b> : null}
+          {label.oliebal ? <b> · Oliebal erin</b> : null}
         </p>
         <p className="shrink-0 text-right">
           {label.orderId}

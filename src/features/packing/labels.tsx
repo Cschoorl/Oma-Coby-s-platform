@@ -6,6 +6,7 @@ import type { Order } from "../../types/order";
 import { orderBoxes, type Box, type BoxKind } from "../../utils/boxes";
 import { effectiveCourier, stopAddress } from "../../utils/orderUtils";
 import { routeKey } from "../routes/routeUtils";
+import { markPrint } from "../../lib/useAutoUpdate";
 
 /*
  * Box labels for the DYMO LabelWriter 450: one label per box, printed through the browser's own
@@ -212,5 +213,7 @@ export async function printLabels(labels: LabelData[]): Promise<void> {
     window.removeEventListener("afterprint", done);
   };
   window.addEventListener("afterprint", done);
+  // The page does not load a newer version while these labels are on their way to the printer.
+  markPrint();
   window.print();
 }

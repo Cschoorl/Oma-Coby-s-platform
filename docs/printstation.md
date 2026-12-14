@@ -29,6 +29,19 @@ rolt op die laptop uit de printer. Het onderzoek dat hieraan voorafging staat in
 Zonder het nieuwe Apps Script (zie onder) kent het dashboard geen wachtrij en gedraagt alles zich als
 voorheen: printen via het printvenster van het apparaat zelf.
 
+### Een nieuwe versie van het platform
+
+Een pagina die open blijft staan (de telefoon aan de inpaktafel, het printstation) draaide vroeger door op
+de versie waarmee hij geopend was. Na een aanpassing printte zo'n telefoon dus nog op de oude manier, tot
+iemand ververste. Nu kijkt elke ingelogde pagina elke minuut of er een nieuwere versie is en laadt die
+vanzelf op een rustig moment: er wordt niets opgeslagen, er staat geen half getypte tekst, er is 15 seconden
+niet getikt en er is de laatste minuut geen label naar de printer gegaan. Staat er wel getypte tekst, dan
+komt er een regel met de knop *Nu verversen*. De openbare formulieren (bestellen, aanmelden) verversen niet
+uit zichzelf.
+
+Een label dat binnenkomt terwijl het printstation net aan het printen is, komt er direct daarna uit. Eerder
+bleef het in de wachtrij liggen tot de volgende aanvraag.
+
 ## De laptop klaarzetten
 
 De pagina Printstation laat de stappen zien, voor Windows en voor Mac. In het kort:
@@ -71,6 +84,7 @@ werkt het dashboard gewoon door, zonder wachtrij.
 | --- | --- |
 | `src/features/packing/PrintStationPage.tsx` | De pagina: aan/uit, hartslag, wachtrij printen, mislukt, geprint, testlabel |
 | `src/features/packing/StationSetup.tsx` | De stappen en de startbestanden voor Windows en Mac |
+| `src/lib/useAutoUpdate.ts` | Zoekt een nieuwere versie van het platform en ververst op een rustig moment |
 | `src/features/packing/station.ts` | Gedeeld: status van een opdracht, "is dit apparaat het station", "staat het station aan" |
 | `src/features/packing/LabelPanel.tsx`, `PackingPage.tsx` | Knoppen en statusregels op Inpakken |
 | `src/types/dashboard.ts` | `PrintJob`, `PrintRequest`, `PrintStation` |

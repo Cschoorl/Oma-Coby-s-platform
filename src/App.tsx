@@ -26,6 +26,7 @@ import { applyAgenda } from "./config";
 import { navigate, useRoute } from "./lib/router";
 import { loadSession, saveSession } from "./lib/session";
 import { clearSnapshots, useDashboard } from "./lib/useDashboard";
+import { useAutoUpdate } from "./lib/useAutoUpdate";
 
 interface NavItem {
   path: string;
@@ -107,6 +108,9 @@ function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
   const [menuOpen, setMenuOpen] = useState(false);
   const dashboard = useDashboard(session);
+  // A page that stays open (a phone at the packing table, the printstation) loads a newer version by itself.
+  // Not on the public forms: someone filling in an order or a signup keeps their page.
+  const update = useAutoUpdate(Boolean(session) && !ORDER_FORM_ONLY && !PUBLIC.includes(route.path), dashboard.saving);
 
   // Each role's start page comes first in its menu; the rest keeps the NAV order.
   const allowed = session
@@ -308,6 +312,16 @@ function App() {
               <h1 className="font-display text-[40px] uppercase leading-none tracking-wide text-krent">{current.label}</h1>
               <p className="text-sm text-oliebol">{current.description}</p>
             </div>
+          </div>
+        ) : null}
+        {update.waiting ? (
+          <div className="print:hidden">
+            <Notice tone="info">
+              Er is een nieuwe versie van het platform. Die laadt vanzelf zodra je even niets doet.{" "}
+              <button type="button" className="font-bold underline underline-offset-2" onClick={update.reloadNow}>
+                Nu verversen
+              </button>
+            </Notice>
           </div>
         ) : null}
         {error && !state ? (

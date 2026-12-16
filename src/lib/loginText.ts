@@ -38,3 +38,21 @@ export function loginLines(roles: LoginRole[], codes?: LoginCodes): string[] {
     ...(unique.length === 1 ? [`Code: ${codeOf(unique[0])}`] : unique.map((r) => `Code voor ${TASK[r]}: ${codeOf(r)}`))
   ];
 }
+
+/**
+ * What an access code is compared on: capitals, spaces and the kind of dash or quote do not count (Michael,
+ * 16 december: a code of fifteen characters with a capital and dashes, typed blind). The same rule as
+ * codeKey_ in apps-script/Code.gs.
+ */
+export function codeKey(code: string): string {
+  return tidyCode(code).toLowerCase();
+}
+
+/** The code as typed, without spaces and with a plain dash and quote: what a phone keyboard may have changed. */
+export function tidyCode(code: string): string {
+  return code
+    .replace(/\s+/g, "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[\u2018\u2019\u201B\u0060\u00B4]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"');
+}

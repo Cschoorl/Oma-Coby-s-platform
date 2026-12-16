@@ -60,7 +60,9 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
       : "",
     changed.has("deliveryDate") && courier ? `${courier} is ingedeeld voor de oude dag; die indeling vervalt.` : "",
     route && changes.some((c) => ROUTE_FIELDS.includes(c.field)) ? `De route van ${route.courier} klopt daarna niet meer: bereken hem opnieuw op Routes.` : "",
-    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment")) ? "Het bedrag van deze zakelijke bestelling wordt opnieuw berekend." : "",
+    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment") || changed.has("address") || changed.has("postalCode") || changed.has("city"))
+      ? "Het bedrag van deze zakelijke bestelling wordt opnieuw berekend."
+      : "",
     order.amount !== undefined && !business && countsChanged && !changed.has("amount") ? "Het bedrag verandert niet vanzelf: pas het hieronder aan als dat nodig is." : ""
   ].filter(Boolean);
 

@@ -481,13 +481,28 @@ function json_(value) {
   return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/**
+ * Waarop een toegangscode wordt vergeleken: hoofdletters, spaties en het soort streepje of aanhalingsteken
+ * tellen niet mee (Michael, 16 december: een code van vijftien tekens met een hoofdletter en streepjes, in een
+ * veld dat alleen bolletjes toont). Dezelfde regel als codeKey in src/lib/loginText.ts.
+ */
+function codeKey_(code) {
+  return String(code === null || code === undefined ? '' : code)
+    .replace(/\s+/g, '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u2018\u2019\u201B\u0060\u00B4]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .toLowerCase();
+}
+
 function roleForCode_(code) {
-  const value = String(code || '').trim();
+  const value = codeKey_(code);
   if (!value) return null;
-  if (value === prop_('CODE_BEHEER')) return 'beheer';
-  if (value === prop_('CODE_INPAKKER')) return 'inpakker';
-  if (value === prop_('CODE_BEZORGER')) return 'bezorger';
-  if (value === prop_('CODE_HELPER')) return 'helper';
+  const is = function (name) { return codeKey_(prop_(name)) === value; };
+  if (is('CODE_BEHEER')) return 'beheer';
+  if (is('CODE_INPAKKER')) return 'inpakker';
+  if (is('CODE_BEZORGER')) return 'bezorger';
+  if (is('CODE_HELPER')) return 'helper';
   return null;
 }
 

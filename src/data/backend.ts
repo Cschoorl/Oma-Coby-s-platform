@@ -38,6 +38,7 @@ import { repairCounts, repairVolunteer } from "../lib/volunteerDays";
 import { loadOrders } from "./ordersSource";
 import { applyOrderEdits, orderFieldValue, type OrderField, type OrderFieldChange } from "../lib/orderChanges";
 import { categoryOf } from "../lib/categories";
+import { codeKey } from "../lib/loginText";
 import { countsFor, newWallEntry, publicWall, seasonOf, syncWall, wallKey } from "../features/wallOfFame/wall";
 
 /** Same check as the script: something@domain.tld. */
@@ -1017,7 +1018,7 @@ function createDemoBackend(notice?: string): Backend {
     notice,
     async login(code) {
       await delay(150);
-      const role = (Object.keys(DEMO_CODES) as Role[]).find((r) => DEMO_CODES[r] === code.trim());
+      const role = (Object.keys(DEMO_CODES) as Role[]).find((r) => codeKey(DEMO_CODES[r]) === codeKey(code));
       if (!role) throw new Error("Onbekende toegangscode.");
       return role;
     },

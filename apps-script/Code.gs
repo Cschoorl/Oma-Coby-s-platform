@@ -287,6 +287,8 @@ function planningKey_(map, text) {
  *   WALL_CALLBACK_SECRET                       — geheim waarmee de logozoeker van de wall of fame (de dagelijkse taak, of
  *                                                n8n) de zoeklijst ophaalt en een gevonden logo terugmeldt
  *   WALL_N8N_WEBHOOK                           — optioneel: n8n-webhook die meteen na bevestigen een logo zoekt
+ *   STAND_WACHTEN                              — optioneel, "ja": een verzoek wacht op de stand die een ander verzoek al
+ *                                                opbouwt, in plaats van zelf alle tabbladen te lezen. Leeg = uit
  */
 
 const TABS = {
@@ -1042,12 +1044,75 @@ const HANDLERS = {
 function buildState_(role, name) {
   const version = getVersion_();
   let full = readStateCache_(version);
+  // Iemand anders bouwt deze versie al: daarop wachten in plaats van alles nog een keer te lezen (alleen als
+  // de script-eigenschap STAND_WACHTEN op "ja" staat).
+  const share = prop_('STAND_WACHTEN') === 'ja';
+  if (!full && share) full = waitForState_(version);
   if (!full) {
-    full = buildFullState_();
-    full.version = version;
-    writeStateCache_(version, full);
+    if (share) markBuilding_(version, true);
+    try {
+      full = buildFullStateOnce_();
+      full.version = version;
+      writeStateCache_(version, full);
+    } finally {
+      if (share) markBuilding_(version, false);
+    }
   }
   return viewFor_(full, role, name);
+}
+
+/**
+ * De stand opbouwen met elk tabblad één keer gelezen: Instellingen werd vier keer gelezen, Zakelijke dagen drie
+ * keer en Zakelijke aanvragen twee keer (16 december). Schrijft erbij hoe lang het duurde (timing, voor beheer).
+ */
+function buildFullStateOnce_() {
+  const started = Date.now();
+  READ_MEMO_ = {};
+  READ_MS_ = {};
+  try {
+    const full = buildFullState_();
+    full.timing = { total: Date.now() - started, tabs: READ_MS_, at: now_() };
+    return full;
+  } finally {
+    READ_MEMO_ = null;
+    READ_MS_ = null;
+  }
+}
+
+const STATE_WAIT_MS = 12000;
+const STATE_WAIT_STEP_MS = 600;
+
+/** Zet of wist de vlag "deze versie wordt opgebouwd". De vlag vervalt na een halve minuut vanzelf. */
+function markBuilding_(version, on) {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (on) cache.put('building:' + version, '1', 30);
+    else cache.remove('building:' + version);
+  } catch (err) {
+    // Zonder vlag bouwt ieder verzoek zelf, zoals altijd.
+  }
+}
+
+/**
+ * Wacht tot een ander verzoek deze versie heeft opgebouwd en geeft die terug. null als niemand bouwt, als de
+ * bouwer klaar is zonder dat de stand in de cache staat, of na STATE_WAIT_MS: dan bouwt dit verzoek zelf.
+ */
+function waitForState_(version) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'building:' + version;
+    if (!cache.get(key)) return null;
+    const until = Date.now() + STATE_WAIT_MS;
+    while (Date.now() < until) {
+      Utilities.sleep(STATE_WAIT_STEP_MS);
+      const full = readStateCache_(version);
+      if (full) return full;
+      if (!cache.get(key)) return readStateCache_(version);
+    }
+  } catch (err) {
+    // Wachten lukt niet: zelf bouwen.
+  }
+  return null;
 }
 
 /** Everything, as beheer sees it; viewFor_ takes out what other roles may not see. */
@@ -1237,6 +1302,8 @@ function viewFor_(full, role, name) {
     history: isAdmin ? full.history : [],
     business: isAdmin ? full.business : [],
     wallOfFame: isAdmin ? full.wallOfFame : [],
+    // Hoe lang het opbouwen duurde: alleen voor beheer.
+    timing: isAdmin ? full.timing : undefined,
     // The codes of the other roles, for the login lines under the WhatsApp messages: beheer only.
     loginCodes: isAdmin ? loginCodes_() : undefined,
     // Everyone sees what changed (packers need it), contact details only for beheer.
@@ -1625,6 +1692,9 @@ let SS_ = null;
 let SP_ = null;
 let PROPS_ = null;
 let TZ_ = null;
+/** Alleen tijdens het opbouwen van de stand: wat er al gelezen is per tabblad, en hoe lang dat duurde. */
+let READ_MEMO_ = null;
+let READ_MS_ = null;
 const TAB_SHEETS_ = {};
 const TAB_CHECKED_ = {};
 
@@ -1633,6 +1703,8 @@ function resetMemo_() {
   SS_ = null;
   SP_ = null;
   PROPS_ = null;
+  READ_MEMO_ = null;
+  READ_MS_ = null;
   Object.keys(TAB_SHEETS_).forEach(function (k) { delete TAB_SHEETS_[k]; });
   Object.keys(TAB_CHECKED_).forEach(function (k) { delete TAB_CHECKED_[k]; });
 }
@@ -1706,6 +1778,20 @@ function sheet_(tab) {
 }
 
 function readTab_(tab) {
+  // Tijdens het opbouwen van de stand: een tabblad dat al gelezen is niet nog eens lezen. Elke lezer krijgt
+  // eigen kopieën van de rijen, net als bij opnieuw lezen.
+  if (READ_MEMO_ && READ_MEMO_[tab]) return READ_MEMO_[tab].map(function (r) { return Object.assign({}, r); });
+  const started = READ_MS_ ? Date.now() : 0;
+  const rows = readTabNow_(tab);
+  if (READ_MS_) READ_MS_[tab] = Date.now() - started;
+  if (READ_MEMO_) {
+    READ_MEMO_[tab] = rows;
+    return rows.map(function (r) { return Object.assign({}, r); });
+  }
+  return rows;
+}
+
+function readTabNow_(tab) {
   const sheet = readSheet_(tab);
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return [];

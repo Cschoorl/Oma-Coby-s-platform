@@ -1413,11 +1413,16 @@ function createDemoBackend(notice?: string): Backend {
             else if (c.field === "city") b.city = v;
             else if (c.field === "email") b.email = v;
           }
-          // Another address can mean other delivery costs.
-          b.area = b.fulfilment === "bezorgen" ? areaFor(b.city, BUSINESS_DEFAULTS.zones) : "";
-          const totals = businessTotals(b, BUSINESS_DEFAULTS);
-          if (totals.total !== b.totals.total) log.push({ at, kind: "bestelling", orderId, field: "amount", from: String(b.totals.total), to: String(totals.total), by: session.name, note: "opnieuw berekend" });
-          b.totals = totals;
+          // The amount follows from counts, delivery, moment and address; another day or name leaves it as agreed.
+          // Same rule as updateOrder in apps-script/Code.gs (Mark, 16 december).
+          const changedField = (f: OrderField) => real.some((c) => c.field === f);
+          if ((["withRaisins", "withoutRaisins", "fulfilment", "deliveryMoment", "address", "postalCode", "city"] as OrderField[]).some(changedField)) {
+            // Another town can mean another zone; in the same town the zone of the request stays.
+            b.area = b.fulfilment !== "bezorgen" ? "" : changedField("city") || !b.area ? areaFor(b.city, BUSINESS_DEFAULTS.zones) : b.area;
+            const totals = businessTotals(b, BUSINESS_DEFAULTS);
+            if (totals.total !== b.totals.total) log.push({ at, kind: "bestelling", orderId, field: "amount", from: String(b.totals.total), to: String(totals.total), by: session.name, note: "opnieuw berekend" });
+            b.totals = totals;
+          }
         } else {
           store.orderEdits[orderId] = { ...store.orderEdits[orderId], ...Object.fromEntries(real.map((c) => [c.field, c.to.trim()])) };
         }

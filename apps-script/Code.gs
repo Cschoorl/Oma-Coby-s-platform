@@ -3509,45 +3509,54 @@ Object.assign(HANDLERS, {
         updates.forEach(function (u) {
           set[u.column] = u.field === 'fulfilment' ? (u.to === 'afhalen' ? 'Afhalen' : 'Bezorgen') : u.to;
         });
-        // A business order's amount follows from the counts, the delivery and the moment.
-        const b = readBusiness_().filter(function (x) { return x.id === order.order_id; })[0];
-        const input = {
-          withRaisins: byField.withRaisins ? byField.withRaisins.to : b.withRaisins,
-          withoutRaisins: byField.withoutRaisins ? byField.withoutRaisins.to : b.withoutRaisins,
-          fulfilment: byField.fulfilment ? byField.fulfilment.to : b.fulfilment,
-          moment: byField.deliveryMoment ? businessMomentKey_(byField.deliveryMoment.to) : b.moment,
-          donation: b.donation
-        };
-        // Another address can mean other delivery costs.
-        const info = businessInfo_();
-        const city = byField.city ? byField.city.to : b.city;
-        input.area = input.fulfilment === 'bezorgen' ? areaFor_(city, info.zones) : '';
-        input.distanceKm = b.distanceKm;
-        set.bezorgomgeving = input.area ? BUSINESS_AREAS[input.area] : '';
-        // Vóór 9:00 bieden we niet aan: alleen de standaardtijd en vóór 10:00 zijn te kiezen.
-        if (byField.deliveryMoment && [BUSINESS_MOMENTS.regulier, BUSINESS_MOMENTS.voor10].indexOf(byField.deliveryMoment.to) === -1) {
-          throw new Error('Kies een bezorgmoment: ' + BUSINESS_MOMENTS.regulier + ' of ' + BUSINESS_MOMENTS.voor10 + '.');
-        }
-        let t = businessTotals_(input, info);
-        // Zone 3 met kilometerprijs: bij een ander adres (of als de afstand er nog niet stond) de rijafstand opnieuw. Verder
-        // blijven de kolommen staan: beheer kan het afgesproken bedrag over de schatting hebben gezet.
-        const moved = !!(byField.address || byField.postalCode || byField.city);
-        if (!t.deliveryLater) {
-          Object.assign(set, { bezorgen_nacalculatie: '', bezorg_km: '', kilometerprijs_schatting: '' });
-        } else if (moved || !b.totals.deliveryLater || !b.distanceKm) {
-          input.distanceKm = businessDrivingKm_(byField.address ? byField.address.to : b.street, byField.postalCode ? byField.postalCode.to : b.postalCode, city);
-          t = businessTotals_(input, info);
+        // Het bedrag volgt uit de aantallen, bezorgen of afhalen, het moment en het adres. Verandert daar niets aan
+        // (alleen de leverdag, een naam, een e-mailadres), dan blijven bedrag en zone staan zoals ze zijn afgesproken:
+        // Z26-0022 uit november ging bij een andere leverdag van zone 1 naar zone 3 (Mark, 16 december).
+        const priced = ['withRaisins', 'withoutRaisins', 'fulfilment', 'deliveryMoment', 'address', 'postalCode', 'city']
+          .some(function (f) { return !!byField[f]; });
+        if (priced) {
+          const b = readBusiness_().filter(function (x) { return x.id === order.order_id; })[0];
+          const input = {
+            withRaisins: byField.withRaisins ? byField.withRaisins.to : b.withRaisins,
+            withoutRaisins: byField.withoutRaisins ? byField.withoutRaisins.to : b.withoutRaisins,
+            fulfilment: byField.fulfilment ? byField.fulfilment.to : b.fulfilment,
+            moment: byField.deliveryMoment ? businessMomentKey_(byField.deliveryMoment.to) : b.moment,
+            donation: b.donation,
+            // Feestpartner: de feestprijs hoort bij het bedrag.
+            pakket: b.pakket, guests: b.guests
+          };
+          // Een andere plaats kan een andere zone zijn. Blijft de plaats gelijk, dan blijft de zone van de aanvraag
+          // staan: die kan van vóór de plaatsenlijst zijn, of door beheer met de klant zijn afgesproken.
+          const info = businessInfo_();
+          const city = byField.city ? byField.city.to : b.city;
+          input.area = input.fulfilment !== 'bezorgen' ? '' : (byField.city || !b.area ? areaFor_(city, info.zones) : b.area);
+          input.distanceKm = b.distanceKm;
+          if (input.area !== b.area) set.bezorgomgeving = input.area ? BUSINESS_AREAS[input.area] : '';
+          // Vóór 9:00 bieden we niet aan: alleen de standaardtijd en vóór 10:00 zijn te kiezen.
+          if (byField.deliveryMoment && [BUSINESS_MOMENTS.regulier, BUSINESS_MOMENTS.voor10].indexOf(byField.deliveryMoment.to) === -1) {
+            throw new Error('Kies een bezorgmoment: ' + BUSINESS_MOMENTS.regulier + ' of ' + BUSINESS_MOMENTS.voor10 + '.');
+          }
+          let t = businessTotals_(input, info);
+          // Zone 3 met kilometerprijs: bij een ander adres (of als de afstand er nog niet stond) de rijafstand opnieuw. Verder
+          // blijven de kolommen staan: beheer kan het afgesproken bedrag over de schatting hebben gezet.
+          const moved = !!(byField.address || byField.postalCode || byField.city);
+          if (!t.deliveryLater) {
+            Object.assign(set, { bezorgen_nacalculatie: '', bezorg_km: '', kilometerprijs_schatting: '' });
+          } else if (moved || !b.totals.deliveryLater || !b.distanceKm) {
+            input.distanceKm = businessDrivingKm_(byField.address ? byField.address.to : b.street, byField.postalCode ? byField.postalCode.to : b.postalCode, city);
+            t = businessTotals_(input, info);
+            Object.assign(set, {
+              bezorgen_nacalculatie: 'Ja, per km (' + (t.deliveryKm ? 'rijafstand' : 'afstand onbekend') + ')',
+              bezorg_km: t.deliveryKm || '', kilometerprijs_schatting: t.deliveryEstimate || ''
+            });
+          }
           Object.assign(set, {
-            bezorgen_nacalculatie: 'Ja, per km (' + (t.deliveryKm ? 'rijafstand' : 'afstand onbekend') + ')',
-            bezorg_km: t.deliveryKm || '', kilometerprijs_schatting: t.deliveryEstimate || ''
+            oliebollen: t.oliebollen, bedrag_excl_btw: t.subtotal, btw: t.vat, bedrag_incl_btw: t.total,
+            donatie_bedrag: t.donation, factuurbedrag: t.invoice, ouderen: t.ouderen, feest_bedrag: t.party || ''
           });
-        }
-        Object.assign(set, {
-          oliebollen: t.oliebollen, bedrag_excl_btw: t.subtotal, btw: t.vat, bedrag_incl_btw: t.total,
-          donatie_bedrag: t.donation, factuurbedrag: t.invoice, ouderen: t.ouderen
-        });
-        if (t.total !== b.totals.total) {
-          log.push({ soort: 'bestelling', order_id: order.order_id, veld: 'amount', oud: String(b.totals.total), nieuw: String(t.total), door: name, rol: role, toelichting: 'opnieuw berekend' });
+          if (t.total !== b.totals.total) {
+            log.push({ soort: 'bestelling', order_id: order.order_id, veld: 'amount', oud: String(b.totals.total), nieuw: String(t.total), door: name, rol: role, toelichting: 'opnieuw berekend' });
+          }
         }
         row.set(set);
       } else {

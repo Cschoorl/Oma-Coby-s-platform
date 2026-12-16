@@ -212,7 +212,9 @@ interface OrderEditorProps {
 function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(meta.noteOverride || order.extras || "");
-  const [text, setText] = useState(meta.confirmationText || defaultConfirmation(order, effectiveNote(order, meta)));
+  // The request behind a business order: it puts the delivery moment and the amounts in the confirmation.
+  const business = state.business.find((b) => b.id === order.id);
+  const [text, setText] = useState(meta.confirmationText || defaultConfirmation(order, effectiveNote(order, meta), business));
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [askSend, setAskSend] = useState(false);
@@ -228,8 +230,8 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
   // Until a draft is saved or typed, the default text follows the latest reviewed remark.
   useEffect(() => {
     if (textDirty) return;
-    setText(meta.confirmationText || defaultConfirmation(order, effectiveNote(order, meta)));
-  }, [meta, order, textDirty]);
+    setText(meta.confirmationText || defaultConfirmation(order, effectiveNote(order, meta), business));
+  }, [meta, order, textDirty, business]);
 
   const sent = isSent(meta);
   const manual = isManual(meta);
@@ -466,7 +468,7 @@ function OrderEditor({ order, meta, state, session, run }: OrderEditorProps) {
                   className={ghostButton}
                   disabled={busy !== null}
                   onClick={() => {
-                    setText(defaultConfirmation(order, effectiveNote(order, meta)));
+                    setText(defaultConfirmation(order, effectiveNote(order, meta), business));
                     setTextDirty(true);
                   }}
                 >

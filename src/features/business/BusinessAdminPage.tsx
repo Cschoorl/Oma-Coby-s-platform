@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { backend, type Session } from "../../data/backend";
-import type { DashboardState } from "../../types/dashboard";
+import { emptyMeta, type DashboardState, type OrderMeta } from "../../types/dashboard";
 import type { BusinessOrder, BusinessStatus } from "../../types/business";
 import { Badge, Card, ConfirmPanel, CopyButton, EmptyState, Icon, Note, Notice, Segmented, StatStrip, fieldLabel, formatEuro, formatNumber, inputClass, primaryButton, secondaryButton, textAction, toast, type BadgeTone } from "../../components/ui";
 import { Drawer } from "../../components/Drawer";
@@ -11,6 +11,7 @@ import { patches } from "../../lib/patches";
 import type { Patch } from "../../lib/useDashboard";
 import { specialReasons } from "../routes/specials";
 import { impactOf, linkedinText, openCertificate } from "./impact";
+import { CustomerMail, needsCustomerMail } from "./CustomerMail";
 
 const occasionLabel = { borrel: "Borrel", event: "Event", relatiegeschenk: "Relatiegeschenk" } as const;
 
@@ -33,10 +34,12 @@ function daysUntil(date: string): number {
 }
 
 /** Wat beheer moet weten voordat ze bevestigen. Altijd met woord, nooit alleen kleur. */
-function flags(b: BusinessOrder): Array<[BadgeTone, string]> {
+function flags(b: BusinessOrder, meta: OrderMeta = emptyMeta): Array<[BadgeTone, string]> {
   const out: Array<[BadgeTone, string]> = [];
   if (b.fulfilment === "donatie") return [["zacht", "Alleen Partypot"]];
   const days = daysUntil(b.date);
+  // Confirmed here, but the customer has heard nothing yet; only while the day is still to come.
+  if (days >= 0 && needsCustomerMail(b, meta)) out.push(meta.confirmationError ? ["probleem", "! Mail mislukt"] : ["aandacht", "~ Klant nog mailen"]);
   if (b.status === "nieuw" && days <= 3) out.push(["probleem", days <= 0 ? "! Dag is voorbij" : `! Over ${days} ${days === 1 ? "dag" : "dagen"}`]);
   if (b.fulfilment === "afhalen") out.push(["aandacht", "~ Afhalen"]);
   if (b.withRaisins > BUSINESS_LARGE || b.withoutRaisins > BUSINESS_LARGE) out.push(["aandacht", `~ Meer dan ${formatNumber(BUSINESS_LARGE)}`]);
@@ -132,7 +135,7 @@ export function BusinessAdminPage({ state, session, run }: { state: DashboardSta
                     {/* Fixed column widths, so day, labels and amount line up from row to row; the labels wrap, the amount stays right. */}
                     <span className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5 sm:justify-end">
-                        {flags(b).map(([tone, text]) => (
+                        {flags(b, state.meta[b.id]).map(([tone, text]) => (
                           <Badge key={text} tone={tone}>
                             {text}
                           </Badge>
@@ -149,7 +152,7 @@ export function BusinessAdminPage({ state, session, run }: { state: DashboardSta
         )}
       </section>
 
-      {open ? <BusinessDrawer order={open} session={session} run={run} onClose={() => setOpenId(null)} /> : null}
+      {open ? <BusinessDrawer key={open.id} order={open} meta={state.meta[open.id] ?? emptyMeta} session={session} run={run} onClose={() => setOpenId(null)} /> : null}
     </>
   );
 }
@@ -178,8 +181,10 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOrder; session: Session; run: Run; onClose: () => void }) {
+function BusinessDrawer({ order: b, meta, session, run, onClose }: { order: BusinessOrder; meta: OrderMeta; session: Session; run: Run; onClose: () => void }) {
   const [asking, setAsking] = useState<"bevestigen" | "afwijzen" | null>(null);
+  // Confirmed in this drawer just now: the mail to the customer is the next step.
+  const [justConfirmed, setJustConfirmed] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -196,8 +201,9 @@ function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOr
       // The screen shows the new status right away (also in Bestellingen, Inpakken and Routes); the Sheet follows.
       const saved = run(() => backend.setBusinessStatus(session, b.id, status, why), patches.businessStatus(b.id, status, why, session.name));
       setAsking(null);
+      setJustConfirmed(status === "bevestigd");
       await saved;
-      if (status === "bevestigd") toast(`Bevestigd. ${b.company} staat nu in Bestellingen.`);
+      if (status === "bevestigd") toast(b.totals.oliebollen > 0 ? `Bevestigd. Verstuur nu de bevestiging naar ${b.company}.` : `Bevestigd. ${b.company} is verwerkt.`);
     } catch (err) {
       // The status on screen falls back by itself; say so, also when the drawer was closed in the meantime.
       const message = err instanceof Error ? err.message : String(err);
@@ -227,9 +233,9 @@ function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOr
         </div>
       }
     >
-      {flags(b).length ? (
+      {flags(b, meta).length ? (
         <div className="flex flex-wrap gap-1.5">
-          {flags(b).map(([tone, text]) => (
+          {flags(b, meta).map(([tone, text]) => (
             <Badge key={text} tone={tone}>
               {text}
             </Badge>
@@ -402,8 +408,8 @@ function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOr
         {asking === "bevestigen" ? (
           <ConfirmPanel confirmLabel="Bevestigen" busy={busy} onConfirm={() => void setStatus("bevestigd")} onCancel={() => setAsking(null)}>
             <p>
-              De aanvraag komt als order in Bestellingen, Inpakken en Routes op <b>{longDay(b.date).toLowerCase()}</b>. De bevestiging aan de klant verstuur je daarna vanuit
-              Bestellingen.
+              De aanvraag komt als order in Bestellingen, Inpakken en Routes op <b>{longDay(b.date).toLowerCase()}</b>. Daarna verstuur je hier meteen de bevestiging naar de
+              klant.
             </p>
           </ConfirmPanel>
         ) : null}
@@ -416,6 +422,7 @@ function BusinessDrawer({ order: b, session, run, onClose }: { order: BusinessOr
             <p className="text-xs text-muted">Daarna kun je de klant mailen met deze reden erin.</p>
           </ConfirmPanel>
         ) : null}
+        {b.status === "bevestigd" && b.totals.oliebollen > 0 ? <CustomerMail order={b} meta={meta} session={session} run={run} waiting={busy} fresh={justConfirmed} /> : null}
         {b.status !== "nieuw" ? (
           <button type="button" className={`${textAction} justify-self-start`} disabled={busy} onClick={() => void setStatus("nieuw")}>
             Terugzetten naar nieuw

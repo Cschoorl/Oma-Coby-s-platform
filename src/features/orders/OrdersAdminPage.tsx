@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type Session } from "../../data/backend";
 import type { DashboardState, OrderMeta } from "../../types/dashboard";
 import { emptyMeta, isConfirmed } from "../../types/dashboard";
@@ -42,6 +42,21 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
   const [kind, setKind] = useState<Kind>("alle");
   // "Nieuw": the right column shows the form for a new order or pop-up stock.
   const [creating, setCreating] = useState<string | null>(null);
+  // On a phone the form opens below the list, out of sight: bring it into view on every tap.
+  const detail = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState(0);
+  const startCreating = (type: string) => {
+    setCreating(type);
+    setJump((n) => n + 1);
+  };
+  useEffect(() => {
+    const el = detail.current;
+    if (!jump || !el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top >= 0 && top < window.innerHeight / 2) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [jump]);
 
   const metaOf = (id: string): OrderMeta => state.meta[id] ?? emptyMeta;
 
@@ -118,10 +133,10 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
           ]}
         />
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ghostButton} onClick={() => setCreating("Particulier")}>
+          <button type="button" className={ghostButton} onClick={() => startCreating("Particulier")}>
             + Bestelling
           </button>
-          <button type="button" className={ghostButton} onClick={() => setCreating("Pop-up")}>
+          <button type="button" className={ghostButton} onClick={() => startCreating("Pop-up")}>
             + Pop-upvoorraad
           </button>
         </div>
@@ -177,25 +192,27 @@ export function OrdersAdminPage({ state, session, run }: OrdersAdminPageProps) {
           </div>
         </Card>
 
-        {creating ? (
-          <NewOrderCard
-            key={creating}
-            state={state}
-            session={session}
-            run={run}
-            initialType={creating}
-            onDone={(id) => {
-              setCreating(null);
-              if (id) {
-                setFilter("all");
-                setKind("alle");
-                setSelectedId(id);
-              }
-            }}
-          />
-        ) : selected ? (
-          <OrderEditor key={selected.id} order={selected} meta={metaOf(selected.id)} state={state} session={session} run={run} />
-        ) : null}
+        <div ref={detail} className="grid scroll-mt-20 content-start gap-4">
+          {creating ? (
+            <NewOrderCard
+              key={creating}
+              state={state}
+              session={session}
+              run={run}
+              initialType={creating}
+              onDone={(id) => {
+                setCreating(null);
+                if (id) {
+                  setFilter("all");
+                  setKind("alle");
+                  setSelectedId(id);
+                }
+              }}
+            />
+          ) : selected ? (
+            <OrderEditor key={selected.id} order={selected} meta={metaOf(selected.id)} state={state} session={session} run={run} />
+          ) : null}
+        </div>
       </section>
     </div>
   );

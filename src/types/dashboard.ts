@@ -202,6 +202,17 @@ export interface AgendaSlot {
   location: string;
   /** People needed (0 = nobody); null = the default for the task. */
   needed: number | null;
+  /** Only for the bar: when the event itself runs ("14:30–17:00"); "" or missing = BAR_EVENTS in config.ts. */
+  event?: string;
+}
+
+/** Beheer › Rooster: the times of one bar event; "" = back to the time in config.ts. */
+export interface BarTimesInput {
+  date: string;
+  /** When the helpers are there, "13:00–17:30". */
+  time: string;
+  /** When the event itself runs, "14:30–17:00". */
+  event: string;
 }
 
 /**

@@ -3,6 +3,7 @@ import type { RosterShift, Volunteer } from "../../types/dashboard";
 import { Avatar } from "../../components/Avatar";
 import { Badge, Help, Tag, chipButton, tagClass, taskTag, ConfirmPanel, CopyButton, EmptyState, Icon, Segmented, fieldLabel, formatNumber, ghostButton, inputClass, primaryButton, secondaryButton, textAction, toast } from "../../components/ui";
 import type { Planner } from "./planner";
+import { barEventOn } from "../../config";
 import type { DayDemand } from "./demand";
 import { canDo, hintsFor, laneKey, laneLabel, minutes, nameKey, parseTime, plannedDays, timeRange, type Lane, type RosterDay } from "./roster";
 import { leastStatus, plainNote } from "./status";
@@ -187,7 +188,10 @@ export function DayPlanner({ day, lanes, allLanes, p }: { day: RosterDay; lanes:
 /** One shift of the day: the task and its time, how many people it needs and who is planned. */
 function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: Lane; first: boolean; allLanes: Lane[]; editing: string | null; setEditing: (id: string | null) => void; p: Planner }) {
   const [confirmAll, setConfirmAll] = useState(false);
+  const [editingTimes, setEditingTimes] = useState(false);
   const shifts = p.roster.filter((s) => laneKey(s) === lane.key);
+  // A bar event: its times can be changed here (Raquel, 8 December: the Olieborrel starts at 14:30, not 13:00).
+  const barEvent = lane.role === "oliebollenbar" && lane.option ? barEventOn(lane.date) : null;
   const open = Math.max(0, lane.needed - shifts.length);
   const label = laneLabel(lane);
   // The same shift on the other days; every event of the bar is its own shift, so not for the bar.
@@ -207,9 +211,22 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="flex flex-wrap items-center gap-2">
           <Tag tone={taskTag[lane.role]}>{label}</Tag>
-          <span className="text-sm tabular-nums text-krent">
-            {lane.start}–{lane.end}
-          </span>
+          {barEvent ? (
+            <button
+              type="button"
+              className={`${textAction} tabular-nums`}
+              aria-expanded={editingTimes}
+              aria-label={`Tijden van ${barEvent.name} wijzigen: aanwezig ${lane.start} tot ${lane.end}, evenement ${barEvent.event}`}
+              onClick={() => setEditingTimes(!editingTimes)}
+            >
+              Aanwezig {lane.start}–{lane.end}
+            </button>
+          ) : (
+            <span className="text-sm tabular-nums text-krent">
+              {lane.start}–{lane.end}
+            </span>
+          )}
+          {barEvent ? <span className="text-xs tabular-nums text-muted">Evenement {barEvent.event}</span> : null}
           {lane.location ? <span className="text-xs text-muted">{lane.location}</span> : null}
         </p>
         {lane.option ? (
@@ -230,6 +247,8 @@ function LaneSection({ lane, first, allLanes, editing, setEditing, p }: { lane: 
           </span>
         ) : null}
       </div>
+
+      {barEvent && editingTimes ? <BarTimesForm lane={lane} shifts={shifts} onClose={() => setEditingTimes(false)} p={p} /> : null}
 
       {/* Where the number "nodig" comes from. It follows the orders by itself; only a number the planner chose differs. */}
       {asked ? (
@@ -326,6 +345,84 @@ function PlannedRow({ shift, lane, editing, setEditing, p }: { shift: RosterShif
       </div>
       {editing ? <ShiftForm shift={shift} onClose={() => setEditing(null)} p={p} /> : null}
     </li>
+  );
+}
+
+/**
+ * The times of one bar event: when the event itself runs (shown on the signup next to the helpers' time) and when
+ * the helpers are there. Saved in the Agenda tab, so the signup and the Rooster follow at once; whoever is already
+ * planned with the old time moves along, unless the planner unticks that.
+ */
+function BarTimesForm({ lane, shifts, onClose, p }: { lane: Lane; shifts: RosterShift[]; onClose: () => void; p: Planner }) {
+  const bar = barEventOn(lane.date);
+  const [eventFrom = "", eventTo = ""] = (bar?.event ?? "").split(/\s*[–-]\s*/);
+  const [form, setForm] = useState({ eventFrom, eventTo, from: lane.start, to: lane.end });
+  // Only who still has the old time of the shift; a time set per person stays theirs.
+  const following = shifts.filter((s) => s.start === lane.start && s.end === lane.end);
+  const [moveAlong, setMoveAlong] = useState(true);
+  const [error, setError] = useState("");
+  if (!bar) return null;
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!bar) return;
+    const [ef, et, af, at] = [form.eventFrom, form.eventTo, form.from, form.to].map(parseTime);
+    if (!ef || !et || !af || !at) return setError("Vul de tijden in als 14:30 en 17:00.");
+    if (minutes(et) <= minutes(ef)) return setError("Bij het evenement ligt de eindtijd vóór de begintijd.");
+    if (minutes(at) <= minutes(af)) return setError("Bij aanwezig ligt de eindtijd vóór de begintijd.");
+    const event = `${ef}–${et}`;
+    const time = `${af}–${at}`;
+    // The standard time is stored as empty, so a later change in config.ts still comes through.
+    p.setBarTimes({ date: lane.date, time: time === bar.standard.time ? "" : time, event: event === bar.standard.event ? "" : event });
+    const moved = moveAlong && (af !== lane.start || at !== lane.end) ? following : [];
+    for (const s of moved) p.save({ id: s.id, date: s.date, role: s.role, part: s.part, start: af, end: at, name: s.name, location: s.location, note: s.note });
+    toast(`${bar.name}: evenement ${event}, aanwezig ${time}.${moved.length ? ` ${moved.length} ${moved.length === 1 ? "dienst schoof" : "diensten schoven"} mee.` : ""}`);
+    onClose();
+  }
+
+  const field = (key: keyof typeof form, label: string, autoFocus = false) => (
+    <label className="grid w-[76px] gap-1">
+      <span className={fieldLabel}>{label}</span>
+      <input className={`${inputClass} tabular-nums`} value={form[key]} onChange={set(key)} inputMode="numeric" autoFocus={autoFocus} />
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit} className="grid gap-3 rounded-md bg-vul px-3 py-3">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <fieldset className="grid gap-1">
+          <legend className="mb-1 text-xs font-bold text-krent">Evenement</legend>
+          <div className="flex gap-2">
+            {field("eventFrom", "Van", true)}
+            {field("eventTo", "Tot")}
+          </div>
+        </fieldset>
+        <fieldset className="grid gap-1">
+          <legend className="mb-1 text-xs font-bold text-krent">Aanwezig</legend>
+          <div className="flex gap-2">
+            {field("from", "Van")}
+            {field("to", "Tot")}
+          </div>
+        </fieldset>
+      </div>
+      <p className="text-xs text-muted">Allebei staan op het aanmeldformulier. Aanwezig is inclusief opbouwen en opruimen, en komt in de berichten aan wie ingepland staat.</p>
+      {following.length > 0 ? (
+        <label className="flex items-center gap-2 text-sm text-krent">
+          <input type="checkbox" className="h-4 w-4 accent-krent" checked={moveAlong} onChange={(e) => setMoveAlong(e.target.checked)} />
+          Ook bij wie al ingepland staat ({following.length})
+        </label>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={primaryButton}>
+          Opslaan
+        </button>
+        <button type="button" className={ghostButton} onClick={onClose}>
+          Annuleren
+        </button>
+      </div>
+      {error ? <p className="text-xs font-bold text-feest-ink">{error}</p> : null}
+    </form>
   );
 }
 

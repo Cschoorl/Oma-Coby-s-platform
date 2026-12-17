@@ -1,5 +1,6 @@
-import type { BakeShare, DashboardState, NeededInput, PackingState, RosterShiftInput, PrintRequest, Volunteer } from "../types/dashboard";
+import type { BakeShare, BarTimesInput, DashboardState, NeededInput, PackingState, RosterShiftInput, PrintRequest, Volunteer } from "../types/dashboard";
 import { emptyPacking } from "../types/dashboard";
+import { withBarTimes, withNeeded } from "./agendaEdits";
 import type { BusinessStatus } from "../types/business";
 import { businessToOrder } from "../features/business/business";
 
@@ -57,13 +58,9 @@ export const patches = {
       ? { ...s, volunteers: [...s.volunteers, v], volunteersOff: without(off) }
       : { ...s, volunteers: without(s.volunteers), volunteersOff: [...off, v] };
   },
-  needed: (entries: NeededInput[]) => (s: DashboardState): DashboardState => ({
-    ...s,
-    agenda: [
-      ...s.agenda.filter((a) => !entries.some((e) => e.date === a.date && e.role === a.role && e.part === a.part)),
-      ...entries.map((e) => ({ ...e, time: "", location: "" }))
-    ]
-  }),
+  needed: (entries: NeededInput[]) => (s: DashboardState): DashboardState => ({ ...s, agenda: withNeeded(s.agenda, entries) }),
+  /** Beheer › Rooster: the times of one bar event, like setBarTimes in the script. */
+  barTimes: (input: BarTimesInput) => (s: DashboardState): DashboardState => ({ ...s, agenda: withBarTimes(s.agenda, input) }),
   /** Beheer › Zakelijk: confirmed means the request counts as an order at once; taking it back removes that order. */
   businessStatus: (id: string, status: BusinessStatus, reason: string, name: string) => (s: DashboardState): DashboardState => {
     const current = (s.business ?? []).find((b) => b.id === id);

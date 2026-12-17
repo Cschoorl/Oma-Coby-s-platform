@@ -1,6 +1,6 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { backend, type Session } from "../../data/backend";
-import type { DashboardState, NeededInput, RosterShift, RosterShiftInput } from "../../types/dashboard";
+import type { BarTimesInput, DashboardState, NeededInput, RosterShift, RosterShiftInput } from "../../types/dashboard";
 import { Avatar, firstName } from "../../components/Avatar";
 import { Drawer } from "../../components/Drawer";
 import { Badge, Tag, Card, ConfirmPanel, Help, Notice, OLIEBOL_SVG, SectionTitle, Segmented, StatStrip, fieldLabel, formatNumber, primaryButton, secondaryButton, toast, todayIso } from "../../components/ui";
@@ -177,6 +177,7 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     save,
     remove: (id) => act(() => backend.removeShift(session, id), patches.rosterRemove(id)),
     setNeeded: (entries: NeededInput[]) => act(() => backend.setNeeded(session, entries), patches.needed(entries)),
+    setBarTimes: (input: BarTimesInput) => act(() => backend.setBarTimes(session, input), patches.barTimes(input)),
     openPerson: setOpenName,
     dayDemand: (date) => demandByDay.get(date) ?? demandOn(state, date),
     dayOrders: (date) => {

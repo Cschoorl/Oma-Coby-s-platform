@@ -363,6 +363,9 @@ const PERMISSIONS = {
   stationHeartbeat: ['beheer', 'inpakker'],
   stationOff: ['beheer', 'inpakker'],
   logBakeShare: ['beheer'],
+  // Het bakkersoverzicht: beheer maakt de link, de bakker opent hem zonder inloggen (gecontroleerd met CODE_BAKKER).
+  bakerLink: ['beheer'],
+  bakerView: ['public'],
   saveConfirmation: ['beheer'],
   sendConfirmation: ['beheer'],
   markConfirmed: ['beheer'],
@@ -3966,8 +3969,58 @@ Object.assign(HANDLERS, {
       sheet.appendRow(TABS.bakeShares[1].map(function (h) { return values[h]; }));
       return bump_();
     });
+  },
+  // Beheer › Bakkerij: de geheime code in de link voor de bakker (#/bakker?k=…). renew: een nieuwe code, de oude
+  // link werkt dan niet meer.
+  bakerLink: function (body) {
+    return withLock_(function () {
+      let key = String(prop_('CODE_BAKKER') || '');
+      if (!key || body.renew === true) {
+        key = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+        setProp_('CODE_BAKKER', key);
+      }
+      return { key: key };
+    });
+  },
+  // Het bakkersoverzicht (Mark, 21 december): alleen aantallen per leverdag, zonder namen, adressen of bedragen.
+  bakerView: function (body) {
+    requireBakerKey_(body.key);
+    const version = getVersion_();
+    if (body.since && Number(body.since) === version) return { unchanged: true, version: version };
+    const full = buildState_('beheer', '');
+    // Laatst doorgegeven per leverdag (bakeShares staat nieuwste eerst).
+    const shares = {};
+    full.bakeShares.forEach(function (s) {
+      if (!shares[s.date]) shares[s.date] = { date: s.date, withRaisins: s.withRaisins, withoutRaisins: s.withoutRaisins, total: s.total, at: s.at };
+    });
+    return {
+      version: version,
+      // Alleen wat het platform nodig heeft om aantallen, dozen en vroege bezorgingen te tellen. Van het adres
+      // alleen óf er een is (pop-upvoorraad met adres wordt bezorgd, zonder niet).
+      rows: full.rows.map(function (r) {
+        return {
+          leverdatum: r.leverdatum, oliebollen_met_krenten: r.oliebollen_met_krenten, oliebollen_zonder_krenten: r.oliebollen_zonder_krenten,
+          geplande_tijd: r.geplande_tijd, bezorgmoment: r.bezorgmoment, afhalen_bezorgen: r.afhalen_bezorgen, type_klant: r.type_klant,
+          adres: String(r.adres || '').trim() ? 'ja' : ''
+        };
+      }),
+      // Zakelijke aanvragen die nog niet bevestigd zijn: wat er misschien nog bij komt.
+      pending: full.business.filter(function (b) {
+        return b.status === 'nieuw' && b.date && b.fulfilment !== 'donatie' && b.totals.oliebollen > 0;
+      }).map(function (b) {
+        return { date: b.date, withRaisins: b.withRaisins, withoutRaisins: b.withoutRaisins, moment: BUSINESS_MOMENTS[b.moment] || '' };
+      }),
+      shares: Object.keys(shares).map(function (d) { return shares[d]; })
+    };
   }
 });
+
+/** The key from the baker's link; a wrong or missing key gets the same answer as no link at all. */
+function requireBakerKey_(key) {
+  const expected = String(prop_('CODE_BAKKER') || '');
+  const given = String(key || '').trim().toLowerCase();
+  if (!expected || !given || given !== expected.toLowerCase()) throw new Error('Deze link werkt niet (meer). Vraag om de nieuwe link.');
+}
 
 // ---------------------------------------------------------------------------
 // Beheer › Bakkerij: gebakken aantallen goedkeuren. Elke goedkeuring is een nieuwe regel in

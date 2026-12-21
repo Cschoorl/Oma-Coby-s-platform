@@ -34,6 +34,7 @@ import type { PublicWall, WallEntry, WallEntryPatch } from "../types/wallOfFame"
 import { BAR_EVENTS, BUSINESS_DEFAULTS, PARTYPOT_GOAL, isoDayLabel } from "../config";
 import { areaFor, businessToOrder, businessTotals, chosenPackage, cleanBusinessInput, donationOnly, emptyBusinessInput, momentLabel, validateBusiness, validateBusinessBeheer } from "../features/business/business";
 import { mapSheetRowsToOrders } from "./googleSheetAdapter";
+import type { BakerPending, BakerShare, BakerView } from "../lib/bakerView";
 import { repairCounts, repairVolunteer } from "../lib/volunteerDays";
 import { loadOrders } from "./ordersSource";
 import { applyOrderEdits, orderFieldValue, type OrderField, type OrderFieldChange } from "../lib/orderChanges";
@@ -257,6 +258,10 @@ export interface Backend {
   stationOff(session: Session): Promise<SavedVersion | void>;
   /** Beheer › Bakkerij: save that the counts of a day were shared, and how. */
   logBakeShare(session: Session, share: { date: string; withRaisins: number; withoutRaisins: number; channel: BakeShare["channel"]; note?: string }): Promise<SavedVersion | void>;
+  /** Beheer: the key in the baker's link (#/bakker?k=…); `renew` makes a new one and the old link stops working. */
+  bakerLink(session: Session, renew?: boolean): Promise<string>;
+  /** Public with the key from the link: the counts per delivery day, without names or addresses. null: nothing changed since `since`. */
+  getBakerView(key: string, since?: number): Promise<BakerView | null>;
   /** Several assignments in one go (automatic planning). */
   assignCouriers(session: Session, assignments: Array<{ orderId: string; courier: string }>): Promise<void>;
   /** Coordinates of addresses (cached in the Sheet), for the automatic planning. */
@@ -557,6 +562,16 @@ function createAppsScriptBackend(url: string): Backend {
     async logBakeShare(session, share) {
       return call<SavedVersion>("logBakeShare", withSession(session, share));
     },
+    async bakerLink(session, renew) {
+      const data = await call<{ key: string }>("bakerLink", withSession(session, renew ? { renew: true } : {}));
+      return data.key;
+    },
+    async getBakerView(key, since) {
+      type Raw = { version: number; rows: Record<string, unknown>[]; pending?: BakerPending[]; shares?: BakerShare[] };
+      const raw = await call<Raw | { unchanged: true; version: number }>("bakerView", since ? { key, since } : { key });
+      if ("unchanged" in raw) return null;
+      return { version: raw.version, orders: mapSheetRowsToOrders(raw.rows).filter((o) => o.deliveryDate), pending: raw.pending ?? [], shares: raw.shares ?? [] };
+    },
     async geocode(session, addresses) {
       return call<GeocodeResult>("geocode", withSession(session, { addresses }));
     },
@@ -765,6 +780,8 @@ interface DemoStore {
   roster: RosterShift[];
   /** Demo: the code in the "wijzigen" link per signup (volunteer id). */
   signupTokens?: Record<string, string>;
+  /** The key in the baker's link (bakerLink). */
+  bakerKey?: string;
   agenda: AgendaSlot[];
 }
 
@@ -1329,6 +1346,33 @@ function createDemoBackend(notice?: string): Backend {
         const entry: BakeShare = { id: `B${Date.now().toString(36)}`, ...share, total: share.withRaisins + share.withoutRaisins, by: session.name, at: nowStamp() };
         store.bakeShares = [entry, ...(store.bakeShares ?? [])];
       });
+    },
+    async bakerLink(session, renew) {
+      await delay(150);
+      if (session.role !== "beheer") throw new Error("Alleen beheer kan de link voor de bakker maken.");
+      const store = readStore();
+      if (store.bakerKey && !renew) return store.bakerKey;
+      const key = Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      mutate((s) => {
+        s.bakerKey = key;
+      });
+      return key;
+    },
+    async getBakerView(key, since) {
+      await delay(200);
+      const store = readStore();
+      if (!store.bakerKey || key.trim().toLowerCase() !== store.bakerKey) throw new Error("Deze link werkt niet (meer). Vraag om de nieuwe link.");
+      if (since && since === store.version) return null;
+      const latest = new Map<string, BakerShare>();
+      for (const s of store.bakeShares ?? []) if (!latest.has(s.date)) latest.set(s.date, { date: s.date, withRaisins: s.withRaisins, withoutRaisins: s.withoutRaisins, total: s.total, at: s.at });
+      return {
+        version: store.version,
+        orders: (await allOrders(store)).map((o) => ({ deliveryDate: o.deliveryDate, withRaisins: o.withRaisins, withoutRaisins: o.withoutRaisins, plannedTime: o.plannedTime, deliveryMoment: o.deliveryMoment, fulfilment: o.fulfilment, category: o.category, address: o.address ? "ja" : "" })),
+        pending: store.business
+          .filter((b) => b.status === "nieuw" && b.date && b.fulfilment !== "donatie" && b.totals.oliebollen > 0)
+          .map((b) => ({ date: b.date, withRaisins: b.withRaisins, withoutRaisins: b.withoutRaisins, moment: momentLabel[b.moment] ?? "" })),
+        shares: [...latest.values()]
+      };
     },
     async requestLabels(session, items) {
       await delay(150);

@@ -5,6 +5,7 @@ import type { Patch } from "../../lib/useDashboard";
 import { Badge, Bollenteller, Card, CopyButton, Icon, Notice, SectionTitle, Segmented, fieldLabel, formatDayLabel, formatNumber, inputClass, primaryButton, secondaryButton, toast, todayIso } from "../../components/ui";
 import { OrderFilters } from "../orders/OrderFilters";
 import { BakeApprovalCard } from "./BakeApprovalCard";
+import { BakerLinkCard } from "./BakerLinkCard";
 import { formatChangeTime } from "../../lib/orderChanges";
 import { patches } from "../../lib/patches";
 import { BAKE_NOTE_MAX, addDays, bakeCounts, changedDays, channelLabel, diffSince, mailLink, shareText, sharesFor, signed, whatsappLink, type ShareChannel } from "../../lib/bakeShare";
@@ -231,6 +232,8 @@ export function BakeryPage({ state, session, run }: BakeryPageProps) {
       </Card>
 
       <BakeApprovalCard state={state} session={session} run={run} date={date} needed={counts} />
+
+      <BakerLinkCard session={session} bakeryPhone={state.bakery?.phone ?? ""} />
 
       <Card>
         <SectionTitle

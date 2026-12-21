@@ -6,6 +6,7 @@ import { CostsPage } from "./features/costs/CostsPage";
 import { OrdersAdminPage } from "./features/orders/OrdersAdminPage";
 import { PackingPage } from "./features/packing/PackingPage";
 import { BakeryPage } from "./features/bakery/BakeryPage";
+import { BakerPage } from "./features/bakery/BakerPage";
 import { PackingSlipsPage } from "./features/packing/PackingSlipsPage";
 import { PrintStationPage } from "./features/packing/PrintStationPage";
 import { CourierPage } from "./features/routes/CourierPage";
@@ -65,7 +66,7 @@ const NAV: NavItem[] = [
 ];
 
 /** Pages without login; a logged-in visitor can open them too. */
-const PUBLIC = ["/aanmelden", "/bestellen", "/wall-of-fame"];
+const PUBLIC = ["/aanmelden", "/bestellen", "/wall-of-fame", "/bakker"];
 
 /** On the zakelijk.… domain only the business order form is reachable; the dashboard stays on the other domains. */
 const ORDER_FORM_ONLY = window.location.hostname.startsWith("zakelijk.");
@@ -168,6 +169,8 @@ function App() {
     return simpleShell(<SignupPage key={editing ?? ""} editToken={editing} />, false, back);
   }
   if (route.path === "/bestellen") return simpleShell(<BusinessOrderPage />, "xl", <LangSwitch />);
+  // The baker's overview: no login, the key in the link is the access.
+  if (route.path === "/bakker") return simpleShell(<BakerPage linkKey={route.params.get("k")} />);
   if (route.path === "/wall-of-fame") {
     // ?embed=1: only the wall, for an iframe on the website.
     if (route.params.get("embed")) return <div className="min-h-screen bg-meel p-2"><WallOfFamePage embed /></div>;

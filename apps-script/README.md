@@ -51,6 +51,7 @@ Het script:
    | `CODE_INPAKKER` | code voor inpakkers |
    | `CODE_BEZORGER` | code voor bezorgers |
    | `CODE_HELPER` | code voor wie op een andere manier helpt (evenementen, techniek): daarmee kun je alleen kosten indienen en zie je verder niets. Leeg laten = geen helpers |
+   | `CODE_BAKKER` | de code in de link van het bakkersoverzicht (`#/bakker?k=…`). Niet zelf invullen: het script maakt hem aan zodra beheer op Bakkerij op **Toon de link** klikt; **Nieuwe link maken** vervangt hem |
    | `ANTHROPIC_API_KEY` | API-sleutel van console.anthropic.com (alleen nodig voor het uitlezen van bonnen) |
    | `SHOPIFY_SHOP` | `oma-cobys-olliebollenbar.myshopify.com` (voor de stand van de Partypot) |
    | `WALL_CALLBACK_SECRET` | lang willekeurig geheim voor de logozoeker van de wall of fame (de dagelijkse taak, of n8n): daarmee haalt hij de zoeklijst op en meldt hij een gevonden logo terug. Leeg = geen logozoeker; beheer zet logo's dan zelf |

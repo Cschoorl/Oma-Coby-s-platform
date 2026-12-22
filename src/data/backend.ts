@@ -1456,11 +1456,12 @@ function createDemoBackend(notice?: string): Backend {
             else if (c.field === "postalCode") b.postalCode = v;
             else if (c.field === "city") b.city = v;
             else if (c.field === "email") b.email = v;
+            else if (c.field === "deliveryFee") b.noDeliveryFee = v === "uit";
           }
           // The amount follows from counts, delivery, moment and address; another day or name leaves it as agreed.
           // Same rule as updateOrder in apps-script/Code.gs (Mark, 16 december).
           const changedField = (f: OrderField) => real.some((c) => c.field === f);
-          if ((["withRaisins", "withoutRaisins", "fulfilment", "deliveryMoment", "address", "postalCode", "city"] as OrderField[]).some(changedField)) {
+          if ((["withRaisins", "withoutRaisins", "fulfilment", "deliveryMoment", "address", "postalCode", "city", "deliveryFee"] as OrderField[]).some(changedField)) {
             // Another town can mean another zone; in the same town the zone of the request stays.
             b.area = b.fulfilment !== "bezorgen" ? "" : changedField("city") || !b.area ? areaFor(b.city, BUSINESS_DEFAULTS.zones) : b.area;
             const totals = businessTotals(b, BUSINESS_DEFAULTS);

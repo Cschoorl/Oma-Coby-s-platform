@@ -201,10 +201,12 @@ export function businessTotals(input: BusinessOrderInput, info: BusinessInfo): B
   const bollen = cents(oliebollen * info.price);
   // Niets te bezorgen zonder oliebollen.
   const bezorgen = input.fulfilment === "bezorgen" && oliebollen > 0;
+  // Bezorgkosten uit (beheer): geen tarief en geen kilometers. De toeslag voor vóór 10:00 blijft.
+  const free = !!input.noDeliveryFee;
   // Elke zone heeft een vast tarief. In zone 3 komt daar onder fixedDeliveryFrom de kilometerprijs bovenop: die is op
   // aanvraag en zit nog niet in het bedrag; de schatting staat er los bij.
-  const deliveryLater = bezorgen && input.area === "zone3" && oliebollen < info.fixedDeliveryFrom;
-  const delivery = bezorgen && input.area ? info.fees[input.area] : 0;
+  const deliveryLater = bezorgen && !free && input.area === "zone3" && oliebollen < info.fixedDeliveryFrom;
+  const delivery = bezorgen && !free && input.area ? info.fees[input.area] : 0;
   const km = deliveryLater && input.distanceKm && input.distanceKm > 0 ? Math.round(input.distanceKm) : 0;
   const surcharge = bezorgen ? info.surcharges[input.moment] ?? 0 : 0;
   // Feestpartner: de feestprijs (min € 1 per oliebol) komt bovenop de oliebollen, met een eigen btw-tarief.
@@ -418,6 +420,7 @@ export function cleanBusinessInput(input: BusinessOrderInput, info: BusinessInfo
     occasion: only ? "" : party ? "event" : input.occasion,
     flyers: false,
     pickupAgreed: false,
+    noDeliveryFee: !only && !!input.noDeliveryFee,
     ambassador: input.source === "ambassadeur" ? input.ambassador.trim() : ""
   };
   base.area = only ? "" : areaFor(base.city, info.zones);
@@ -477,6 +480,7 @@ export function businessToOrder(b: BusinessOrder, info?: BusinessInfo): Order {
     // Same rule as businessOrderRows_ in the script: Danspartner (rank 2) and up.
     oliebal: packageRank(pkg) >= 2 || undefined,
     deliveryArea: bezorgen && b.area ? areaName(b.area) : undefined,
-    deliveryMoment: bezorgen ? momentLabel[b.moment] : undefined
+    deliveryMoment: bezorgen ? momentLabel[b.moment] : undefined,
+    noDeliveryFee: (bezorgen && b.noDeliveryFee) || undefined
   };
 }

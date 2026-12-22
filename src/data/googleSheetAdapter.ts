@@ -38,6 +38,8 @@ export interface GoogleSheetOrderRow {
   aantal_zakjes?: number | string;
   bezorgomgeving?: string;
   bezorgmoment?: string;
+  /** Zakelijk: "uit" als beheer de bezorgkosten heeft uitgezet. */
+  bezorgkosten?: string;
 }
 
 type LooseRow = Partial<Record<keyof GoogleSheetOrderRow, unknown>>;
@@ -156,7 +158,8 @@ export function mapSheetRowToOrder(row: LooseRow, index = 0): Order {
     ...inBox(row),
     packaging: toPackaging(row),
     deliveryArea: text(row.bezorgomgeving) || undefined,
-    deliveryMoment: text(row.bezorgmoment) || undefined
+    deliveryMoment: text(row.bezorgmoment) || undefined,
+    noDeliveryFee: text(row.bezorgkosten) === "uit" || undefined
   };
 }
 

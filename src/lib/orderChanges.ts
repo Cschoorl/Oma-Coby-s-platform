@@ -8,7 +8,7 @@ import { categoryOf, typeLabel } from "./categories";
  */
 
 /** Fields beheer can edit; the same names the script uses (ORDER_EDIT_FIELDS in Code.gs). */
-export type OrderField = "withRaisins" | "withoutRaisins" | "deliveryDate" | "fulfilment" | "deliveryMoment" | "pickupLocation" | "address" | "postalCode" | "city" | "amount" | "type" | "locationName" | "email";
+export type OrderField = "withRaisins" | "withoutRaisins" | "deliveryDate" | "fulfilment" | "deliveryMoment" | "pickupLocation" | "address" | "postalCode" | "city" | "amount" | "type" | "locationName" | "email" | "deliveryFee";
 
 export interface OrderFieldChange {
   field: OrderField;
@@ -46,6 +46,8 @@ export function orderFieldValue(order: Order, field: OrderField): string {
       return order.locationName;
     case "email":
       return order.email ?? "";
+    case "deliveryFee":
+      return order.noDeliveryFee ? "uit" : "aan";
   }
 }
 
@@ -61,6 +63,7 @@ export const fieldLabel: Record<string, string> = {
   postalCode: "Postcode",
   city: "Plaats",
   email: "E-mail",
+  deliveryFee: "Bezorgkosten",
   amount: "Bedrag",
   note: "Opmerking",
   packing: "Inpakken",
@@ -86,6 +89,7 @@ export function formatChangeValue(field: string, value: string): string {
     const d = new Date(`${value}T12:00:00`);
     return `${["zo", "ma", "di", "wo", "do", "vr", "za"][d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   }
+  if (field === "deliveryFee") return value === "uit" ? "Uit" : "Aan";
   if (field === "fulfilment") return value === "afhalen" ? "Afhalen" : "Bezorgen";
   if ((field === "amount" || field === "soldAmount") && Number.isFinite(Number(value))) return `€ ${Number(value).toFixed(2).replace(".", ",")}`;
   if (field === "type" && value === "Pop-up") return "Pop-upvoorraad";
@@ -135,6 +139,7 @@ export function applyOrderEdits(order: Order, edits: Partial<Record<OrderField, 
     else if (field === "amount") next.amount = value === "" ? undefined : Number(value);
     else if (field === "locationName") next.locationName = value;
     else if (field === "email") next.email = value || undefined;
+    else if (field === "deliveryFee") next.noDeliveryFee = value === "uit" || undefined;
     else if (field === "type") {
       next.customerType = /pop.?up/i.test(value) ? "popup" : /barter/i.test(value) ? "barter" : /zakelijk/i.test(value) ? "zakelijk" : value ? "particulier" : "onbekend";
       next.category = categoryOf(next.customerType);

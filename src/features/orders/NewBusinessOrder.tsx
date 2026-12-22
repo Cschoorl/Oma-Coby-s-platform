@@ -178,10 +178,20 @@ export function NewBusinessOrder({ state, session, run, typeField, onDone }: { s
           </div>
           {clean.area ? (
             <p className="text-sm text-oliebol">
-              {areaName(clean.area)} · bezorgen {formatEuro(info.fees[clean.area])} excl. btw
-              {totals.deliveryLater ? `, plus ${formatEuro(info.perKm)} per km vanaf de bakkerij (rekent het script uit)` : ""}
+              {areaName(clean.area)} ·{" "}
+              {input.noDeliveryFee ? (
+                "gratis bezorgen"
+              ) : (
+                <>
+                  bezorgen {formatEuro(info.fees[clean.area])} excl. btw
+                  {totals.deliveryLater ? `, plus ${formatEuro(info.perKm)} per km vanaf de bakkerij (rekent het script uit)` : ""}
+                </>
+              )}
             </p>
           ) : null}
+          <Check checked={!!input.noDeliveryFee} onChange={set("noDeliveryFee")}>
+            Bezorgkosten uit: we bezorgen gratis (de toeslag voor vóór 10:00 blijft)
+          </Check>
         </fieldset>
       ) : null}
 

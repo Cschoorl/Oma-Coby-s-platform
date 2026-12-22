@@ -32,7 +32,7 @@ export function AutoRosterCard({ days, lanes, p, onPickDay, onClose, single = fa
     // The number "nodig" follows the orders, so the week counts against what is really asked.
     const needed = shown.filter((plan) => plan.lane.needed !== plan.asked).map((plan) => ({ date: plan.lane.date, role: plan.lane.role, part: plan.lane.part, needed: plan.asked }));
     if (needed.length) p.setNeeded(needed);
-    for (const pick of picks) p.save(newShift(pick.lane, pick.name));
+    p.saveMany(picks.map((pick) => newShift(pick.lane, pick.name)));
     toast(`${picks.length} ${picks.length === 1 ? "dienst" : "diensten"} ingepland.`);
     setOpen(false);
     setDropped([]);

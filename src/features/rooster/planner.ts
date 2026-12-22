@@ -68,6 +68,8 @@ export interface Planner {
   dropOn: (lane: Lane, drag: Drag) => void;
   assign: (name: string, lane: Lane) => void;
   save: (shift: RosterShiftInput) => void;
+  /** Several shifts in one go: one request, all or nothing. */
+  saveMany: (shifts: RosterShiftInput[]) => void;
   remove: (id: string) => void;
   setNeeded: (entries: NeededInput[]) => void;
   openPerson: (name: string) => void;

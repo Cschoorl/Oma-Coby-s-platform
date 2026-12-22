@@ -103,7 +103,13 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     setError(null);
     run(change, patch).catch((err) => setError(err instanceof Error ? err.message : "Opslaan mislukt."));
   }
-  const save = (shift: RosterShiftInput) => act(() => backend.saveShift(session, shift), patches.rosterSave(shift, session.name));
+  const saveMany = (shifts: RosterShiftInput[]) => {
+    if (shifts.length > 0) act(() => backend.saveShifts(session, shifts), patches.rosterSave(shifts, session.name));
+  };
+  const save = (shift: RosterShiftInput) => saveMany([shift]);
+  const removeMany = (ids: string[]) => {
+    if (ids.length > 0) act(() => backend.removeShifts(session, ids), patches.rosterRemove(ids));
+  };
 
   /** Someone stands on a shift once; a second time is a slip of the hand. */
   function taken(name: string, lane: Lane, except?: string): boolean {
@@ -175,7 +181,8 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
       if (!taken(name, lane)) save(newShift(lane, name));
     },
     save,
-    remove: (id) => act(() => backend.removeShift(session, id), patches.rosterRemove(id)),
+    saveMany,
+    remove: (id) => removeMany([id]),
     setNeeded: (entries: NeededInput[]) => act(() => backend.setNeeded(session, entries), patches.needed(entries)),
     openPerson: setOpenName,
     dayDemand: (date) => demandByDay.get(date) ?? demandOn(state, date),
@@ -229,10 +236,12 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
     notice: (name, shifts) => toMessage(name, noticeText(name, shifts, state.loginCodes), "Je staat ingepland bij Oma Coby's Oliebollenbar"),
     status: statusOf,
     mark: (shifts, change) => {
+      const changed: RosterShiftInput[] = [];
       for (const { by: _by, at: _at, ...shift } of shifts) {
         const note = withStatus(shift.note, change, todayIso());
-        if (note !== shift.note) save({ ...shift, note });
+        if (note !== shift.note) changed.push({ ...shift, note });
       }
+      saveMany(changed);
     },
     today: todayIso(),
     mailing,
@@ -315,7 +324,7 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
       </Card>
 
       {/* Between the week and the day: in view from both when a change could not be saved. */}
-      {error ? <Notice tone="error">Dat is niet opgeslagen: {error.replace(/\.$/, "")}. Probeer het opnieuw.</Notice> : null}
+      {error ? <Notice tone="error">Dat is niet opgeslagen: {error.replace(/\.$/, "")}.{/opnieuw/.test(error) ? "" : " Probeer het opnieuw."}</Notice> : null}
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -359,7 +368,7 @@ export function RoosterPage({ state, session, run }: RoosterPageProps) {
               confirmLabel="Ja, haal ze eraf"
               onCancel={() => setClearing(false)}
               onConfirm={() => {
-                for (const s of dayOpenShifts) p.remove(s.id);
+                removeMany(dayOpenShifts.map((s) => s.id));
                 setClearing(false);
                 toast(`${day.label}: ${dayOpenShifts.length} ${dayOpenShifts.length === 1 ? "dienst" : "diensten"} leeggemaakt.`);
               }}

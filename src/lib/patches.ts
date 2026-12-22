@@ -42,11 +42,11 @@ export const patches = {
     ...s,
     bakeShares: [{ id: "nieuw", ...share, total: share.withRaisins + share.withoutRaisins, by: name, at: stamp() }, ...(s.bakeShares ?? [])]
   }),
-  rosterSave: (shift: RosterShiftInput, name: string) => (s: DashboardState): DashboardState => ({
+  rosterSave: (shifts: RosterShiftInput[], name: string) => (s: DashboardState): DashboardState => ({
     ...s,
-    roster: [...(s.roster ?? []).filter((r) => r.id !== shift.id), { ...shift, by: name, at: stamp() }]
+    roster: [...(s.roster ?? []).filter((r) => !shifts.some((shift) => shift.id === r.id)), ...shifts.map((shift) => ({ ...shift, by: name, at: stamp() }))]
   }),
-  rosterRemove: (id: string) => (s: DashboardState): DashboardState => ({ ...s, roster: (s.roster ?? []).filter((r) => r.id !== id) }),
+  rosterRemove: (ids: string[]) => (s: DashboardState): DashboardState => ({ ...s, roster: (s.roster ?? []).filter((r) => !ids.includes(r.id)) }),
   /** A signup moves between the volunteers and the switched-off list. */
   volunteerActive: (id: string, active: boolean) => (s: DashboardState): DashboardState => {
     const off = s.volunteersOff ?? [];

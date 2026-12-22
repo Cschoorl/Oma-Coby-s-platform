@@ -127,6 +127,8 @@ export interface BusinessOrderInput {
    * zet er bij het versturen de rijafstand voor in de plaats. Leeg als de afstand niet bekend is.
    */
   distanceKm?: number;
+  /** Alleen beheer: bezorgkosten uit (geen zonetarief en geen kilometers). De toeslag voor vóór 10:00 blijft. */
+  noDeliveryFee?: boolean;
   /** YYYY-MM-DD */
   date: string;
   /** Alleen nog in oude aanvragen met afhalen. */

@@ -52,6 +52,8 @@ export interface Order {
   packaging?: string;
   /** E.g. "Amsterdam/Aalsmeer (€10 bezorgkosten)". */
   deliveryArea?: string;
+  /** Zakelijk: beheer heeft de bezorgkosten uitgezet. */
+  noDeliveryFee?: boolean;
   /** E.g. "tussen 9:00 en 12:30 uur". */
   deliveryMoment?: string;
 }

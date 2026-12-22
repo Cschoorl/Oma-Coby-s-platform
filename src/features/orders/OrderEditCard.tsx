@@ -19,7 +19,7 @@ interface OrderEditCardProps {
 
 type Draft = Record<OrderField, string>;
 
-const FIELDS: OrderField[] = ["type", "locationName", "withRaisins", "withoutRaisins", "deliveryDate", "fulfilment", "deliveryMoment", "pickupLocation", "address", "postalCode", "city", "email", "amount"];
+const FIELDS: OrderField[] = ["type", "locationName", "withRaisins", "withoutRaisins", "deliveryDate", "fulfilment", "deliveryMoment", "pickupLocation", "address", "postalCode", "city", "deliveryFee", "email", "amount"];
 
 /** The moments a business order can have (same as the order form). Vóór 9:00 bieden we niet aan; alleen een oude aanvraag houdt hem. */
 const BUSINESS_MOMENTS = [momentLabel.regulier, momentLabel.voor10];
@@ -60,7 +60,7 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
       : "",
     changed.has("deliveryDate") && courier ? `${courier} is ingedeeld voor de oude dag; die indeling vervalt.` : "",
     route && changes.some((c) => ROUTE_FIELDS.includes(c.field)) ? `De route van ${route.courier} klopt daarna niet meer: bereken hem opnieuw op Routes.` : "",
-    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment") || changed.has("address") || changed.has("postalCode") || changed.has("city"))
+    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment") || changed.has("address") || changed.has("postalCode") || changed.has("city") || changed.has("deliveryFee"))
       ? "Het bedrag van deze zakelijke bestelling wordt opnieuw berekend."
       : "",
     order.amount !== undefined && !business && countsChanged && !changed.has("amount") ? "Het bedrag verandert niet vanzelf: pas het hieronder aan als dat nodig is." : ""
@@ -186,6 +186,22 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
               <input className={`${inputClass} ${mark("city")}`} value={draft.city} onChange={(e) => set("city")(e.target.value)} placeholder="Plaats" aria-label="Plaats" />
             </div>
           </fieldset>
+        ) : null}
+
+        {business && draft.fulfilment === "bezorgen" ? (
+          <div className={`grid gap-1 rounded-lg text-sm ${mark("deliveryFee")}`}>
+            <span className="text-muted">Bezorgkosten</span>
+            <Segmented
+              label="Bezorgkosten"
+              value={draft.deliveryFee as "aan" | "uit"}
+              onChange={set("deliveryFee")}
+              options={[
+                ["aan", "Rekenen"],
+                ["uit", "Uit, gratis bezorgen"]
+              ]}
+            />
+            <p className="text-xs text-muted">Uit: geen zonetarief en geen kilometers. De toeslag voor vóór 10:00 blijft; die haal je eraf met het bezorgmoment.</p>
+          </div>
         ) : null}
 
         {order.category !== "popup" ? (

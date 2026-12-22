@@ -284,7 +284,9 @@ function BusinessDrawer({ order: b, meta, session, run, onClose }: { order: Busi
                   ["Adres", <>{b.street}<br />{b.postalCode} {b.city}</>],
                   [
                     "Bezorgkosten",
-                    !b.area ? (
+                    b.noDeliveryFee ? (
+                      "Uit: gratis bezorgen"
+                    ) : !b.area ? (
                       ""
                     ) : b.totals.deliveryLater ? (
                       <>

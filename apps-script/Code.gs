@@ -1422,6 +1422,12 @@ function readOrders_() {
     out.order_id = id;
     // Where the order lives, for editing (row number in the Sheet, 1-based).
     out._row = i + 2;
+    // Zonder eigen kolommen staan postcode en plaats in Bezorglocatie ("Westbaan 110, 2841 MC Moordrecht"): uit elkaar
+    // halen, zodat Routes, labels en het bewerken ze los zien.
+    if (!out.postcode && !out.plaats) {
+      const parts = splitOrderAddress_(out.adres);
+      if (parts) Object.assign(out, parts);
+    }
 
     const placed = index.besteldatum !== undefined ? row[index.besteldatum] : '';
     out.besteldatum = placed instanceof Date ? Utilities.formatDate(placed, tz, 'yyyy-MM-dd') : dutchDate_(placed, defaultSeason);
@@ -1615,6 +1621,43 @@ function readPlanning_(mode, flexible, maxShifts, reminder, driving) {
     driving: planningKey_(PLANNING_TEXT.driving, driving) || undefined,
     reminder: planningKey_(PLANNING_TEXT.reminder, reminder) || 'geen'
   };
+}
+
+/** "Westbaan 110, 2841 MC Moordrecht" → { adres, postcode, plaats }; null when the cell has no postcode in it. */
+function splitOrderAddress_(cell) {
+  const m = String(cell || '').trim().match(/^(.+?),?\s+(\d{4}\s?[A-Za-z]{2})\b,?\s*(.*)$/);
+  if (!m) return null;
+  return { adres: m[1].replace(/,\s*$/, '').trim(), postcode: neatPostcode_(m[2]), plaats: m[3].trim() };
+}
+
+/** "1012lg" → "1012 LG"; anything else stays as it was typed. */
+function neatPostcode_(v) {
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{4})\s*([A-Za-z]{2})$/);
+  return m ? m[1] + ' ' + m[2].toUpperCase() : s;
+}
+
+/** Street, postcode and place in one cell, the way Totaal_lijst bestellingen keeps them without own columns. */
+function joinOrderAddress_(street, postcode, city) {
+  const rest = [neatPostcode_(postcode), String(city || '').trim()].filter(String).join(' ');
+  return [String(street || '').trim(), rest].filter(String).join(', ');
+}
+
+/**
+ * The 1-based column of a header in the order list; adds it after the last header when it is not there yet
+ * (Bezorgmoment: Totaal_lijst bestellingen had no such column, so a handmatige bestelling lost its moment).
+ */
+function ensureOrdersColumn_(sheet, label) {
+  const width = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+  const found = headers.map(function (h) { return h.toLowerCase(); }).indexOf(label.toLowerCase());
+  if (found !== -1) return found + 1;
+  let last = headers.length;
+  while (last > 0 && !headers[last - 1]) last--;
+  const at = last + 1;
+  if (at > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
+  sheet.getRange(1, at).setValue(label);
+  return at;
 }
 
 function findOrder_(orderId) {
@@ -3660,8 +3703,19 @@ Object.assign(HANDLERS, {
           return 0;
         };
         const r = order._row;
+        // Without own columns for postcode and place, the three live together in Bezorglocatie.
+        const joined = !col('postcode') || !col('plaats');
+        const addressFields = ['address', 'postalCode', 'city'];
+        if (joined && (byField.address || byField.postalCode || byField.city)) {
+          const pick = function (field, current) { return byField[field] ? byField[field].to : current; };
+          const cell = joinOrderAddress_(pick('address', order.adres), col('postcode') ? '' : pick('postalCode', order.postcode), col('plaats') ? '' : pick('city', order.plaats));
+          if (!col('adres')) throw new Error('De kolom voor het adres staat niet in ' + CONFIG.ORDERS_SHEET + '.');
+          sheet.getRange(r, col('adres')).setValue(plainText_(cell));
+        }
         updates.forEach(function (u) {
-          const c = col(u.column);
+          if (joined && addressFields.indexOf(u.field) !== -1 && !(u.field === 'postalCode' && col('postcode')) && !(u.field === 'city' && col('plaats'))) return;
+          // Bezorgmoment had no column in Totaal_lijst bestellingen: make it.
+          const c = u.field === 'deliveryMoment' && !col(u.column) ? ensureOrdersColumn_(sheet, 'Bezorgmoment') : col(u.column);
           if (!c) throw new Error('De kolom voor "' + u.field + '" staat niet in ' + CONFIG.ORDERS_SHEET + '.');
           let value = u.to;
           if (u.field === 'fulfilment') value = u.to === 'afhalen' ? 'Afhalen' : 'Bezorgen';
@@ -3740,8 +3794,12 @@ Object.assign(HANDLERS, {
     // Pop-upvoorraad wordt meestal opgehaald; wordt hij naar de pop-up gebracht, dan met adres en contact (Mark, 7 december).
     const fulfilment = checkEditValue_('fulfilment', body.fulfilment || (type === 'Pop-up' ? 'afhalen' : 'bezorgen'));
 
+    const moment = fulfilment === 'bezorgen' ? String(body.deliveryMoment || '').trim() : '';
+
     return withLock_(function () {
       const sheet = ss_().getSheetByName(CONFIG.ORDERS_SHEET);
+      // A moment needs its own column; without it the platform cannot see "vóór 9:00".
+      if (moment) ensureOrdersColumn_(sheet, 'Bezorgmoment');
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim().toLowerCase(); });
       const col = function (field) {
@@ -3776,12 +3834,16 @@ Object.assign(HANDLERS, {
         postcode: fulfilment === 'bezorgen' ? String(body.postalCode || '').trim() : '',
         plaats: String(body.city || '').trim(),
         afhaallocatie: fulfilment === 'afhalen' ? String(body.pickupLocation || (type === 'Pop-up' ? title : '')).trim() : '',
-        bezorgmoment: fulfilment === 'bezorgen' ? String(body.deliveryMoment || '').trim() : '',
+        bezorgmoment: moment,
         oliebollen_met_krenten: met,
         oliebollen_zonder_krenten: zonder,
         totaal: met + zonder,
         extra_notities: String(body.note || '').trim()
       };
+      // No own columns for postcode and place (Totaal_lijst bestellingen): together in Bezorglocatie, as Mark does by hand.
+      if (fulfilment === 'bezorgen' && (col('postcode') === -1 || col('plaats') === -1)) {
+        cells.adres = joinOrderAddress_(cells.adres, col('postcode') === -1 ? cells.postcode : '', col('plaats') === -1 ? cells.plaats : '');
+      }
       const row = headers.map(function () { return ''; });
       Object.keys(cells).forEach(function (field) {
         const c = col(field);

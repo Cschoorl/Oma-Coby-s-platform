@@ -317,7 +317,9 @@ const TABS = {
     // bovenop het vaste tarief van zone 3 en zit niet in bedrag_excl_btw.
     'bezorg_km', 'kilometerprijs_schatting',
     // Ja: beheer heeft de bezorgkosten uitgezet (Mark, 22 december); het vaste tarief en de kilometerprijs vervallen.
-    'bezorgkosten_uit']],
+    'bezorgkosten_uit',
+    // Ja: beheer heeft de toeslag voor vóór 10:00 uitgezet (Mark, 23 december); de bestelling blijft vóór 10:00.
+    'toeslag_uit']],
   // Wall of fame: one row per company per season, with consent (see docs/wall-of-fame.md).
   wallOfFame: ['Wall of fame', ['sleutel', 'seizoen', 'naam_op_muur', 'onderneming', 'ordernummers', 'pakket', 'oliebollen', 'ouderen',
     'eerste_bestelling', 'vroegboeker', 'toestemming', 'zichtbaar', 'domein', 'logo_url', 'logo_status', 'inkt', 'logo_bron',
@@ -2274,6 +2276,7 @@ Object.assign(HANDLERS, {
     const input = businessInput_(body, info);
     // Alleen beheer kan de bezorgkosten uitzetten; het formulier voor klanten kent dit niet.
     input.noDeliveryFee = input.fulfilment === 'bezorgen' && body.noDeliveryFee === true;
+    input.noSurcharge = input.fulfilment === 'bezorgen' && body.noSurcharge === true;
     const problem = validateBusinessBeheer_(input);
     if (problem) throw new Error(problem);
     let totals = businessTotals_(input, info);
@@ -2612,14 +2615,14 @@ function businessTotals_(i, info) {
   const oliebollen = i.withRaisins + i.withoutRaisins;
   const bollen = cents(oliebollen * info.price);
   const bezorgen = i.fulfilment === 'bezorgen' && oliebollen > 0;
-  // Bezorgkosten uit (beheer): geen tarief en geen kilometers. De toeslag voor vóór 10:00 blijft.
+  // Bezorgkosten uit (beheer): geen tarief en geen kilometers. De toeslag voor vóór 10:00 staat daar los van (noSurcharge).
   const free = !!i.noDeliveryFee;
   // Elke zone heeft een vast tarief. In zone 3 komt daar onder fixedDeliveryFrom de kilometerprijs bovenop: die is op
   // aanvraag en zit nog niet in het bedrag; de schatting staat er los bij.
   const deliveryLater = bezorgen && !free && i.area === 'zone3' && oliebollen < info.fixedDeliveryFrom;
   const delivery = bezorgen && !free && i.area ? info.fees[i.area] : 0;
   const km = deliveryLater && i.distanceKm > 0 ? Math.round(i.distanceKm) : 0;
-  const surcharge = bezorgen ? info.surcharges[i.moment] || 0 : 0;
+  const surcharge = bezorgen && !i.noSurcharge ? info.surcharges[i.moment] || 0 : 0;
   // Feestpartner: de feestprijs bovenop de oliebollen, met een eigen btw-tarief.
   const party = i.pakket === 'feest' && oliebollen > 0 ? businessPartyFee_(i.guests, oliebollen, info) : 0;
   const subtotal = cents(bollen + delivery + surcharge + party);
@@ -2718,7 +2721,7 @@ function businessRow_(id, input, totals, info, kmFrom, extra) {
     herinneren_volgend_jaar: yes(input.remindNextYear), vaste_partner: yes(input.multiYear),
     bezorgen_nacalculatie: totals.deliveryLater ? 'Ja, per km (' + kmFrom + ')' : '',
     bezorg_km: totals.deliveryKm || '', kilometerprijs_schatting: totals.deliveryEstimate || '',
-    bezorgkosten_uit: input.noDeliveryFee ? 'Ja' : ''
+    bezorgkosten_uit: input.noDeliveryFee ? 'Ja' : '', toeslag_uit: input.noSurcharge ? 'Ja' : ''
   };
 }
 
@@ -2781,7 +2784,7 @@ function readBusiness_() {
       ambassador: String(r.ambassadeur || ''), via: String(r.via_link || ''),
       occasion: key(BUSINESS_OCCASIONS, String(r.aanleiding || '')), guests: num_(r.gasten),
       remindNextYear: truthy_(r.herinneren_volgend_jaar), multiYear: truthy_(r.vaste_partner),
-      noDeliveryFee: truthy_(r.bezorgkosten_uit),
+      noDeliveryFee: truthy_(r.bezorgkosten_uit), noSurcharge: truthy_(r.toeslag_uit),
       totals: {
         oliebollen: oliebollen, bollen: 0, delivery: 0, surcharge: 0, party: num_(r.feest_bedrag), subtotal: subtotal, vat: num_(r.btw), total: total,
         donation: num_(r.donatie_bedrag), invoice: num_(r.factuurbedrag), ouderen: num_(r.ouderen),
@@ -2834,7 +2837,7 @@ function businessOrderRows_(orders) {
       type_klant: 'Zakelijk', bedrag: b.totals.total, besteldatum: b.createdAt.slice(0, 10),
       afhalen_bezorgen: bezorgen ? 'Bezorgen' : 'Afhalen', flyers: b.flyers ? 'Ja' : 'Nee',
       bezorgomgeving: bezorgen ? BUSINESS_AREAS[b.area] || '' : '', bezorgmoment: bezorgen ? BUSINESS_MOMENTS[b.moment] : '',
-      pakket: inBox.pakket, oliebal: inBox.oliebal, bezorgkosten: b.noDeliveryFee ? 'uit' : 'aan',
+      pakket: inBox.pakket, oliebal: inBox.oliebal, bezorgkosten: b.noDeliveryFee ? 'uit' : 'aan', toeslag: b.noSurcharge ? 'uit' : 'aan',
       _business: true
     });
   });
@@ -3525,7 +3528,9 @@ const ORDER_EDIT_FIELDS = {
   // Kolom Info (of E-mail); voor de klantbevestiging.
   email: { sheet: 'email', business: 'email', kind: 'email' },
   // Zakelijk: bezorgkosten aan of uit. Gewone bestellingen hebben een getypt bedrag zonder bezorgkosten.
-  deliveryFee: { sheet: 'bezorgkosten', business: 'bezorgkosten_uit', kind: 'onoff' }
+  deliveryFee: { sheet: 'bezorgkosten', business: 'bezorgkosten_uit', kind: 'onoff' },
+  // Zakelijk: de toeslag voor vóór 10:00 aan of uit; het moment blijft staan.
+  surcharge: { sheet: 'toeslag', business: 'toeslag_uit', kind: 'onoff' }
 };
 
 /** The order types in the column Type, as the platform knows them. */
@@ -3601,7 +3606,7 @@ function checkEditValue_(field, value) {
     return v;
   }
   if (def.kind === 'onoff') {
-    if (v !== 'aan' && v !== 'uit') throw new Error('Kies of de bezorgkosten aan of uit staan.');
+    if (v !== 'aan' && v !== 'uit') throw new Error(field === 'surcharge' ? 'Kies of de toeslag aan of uit staat.' : 'Kies of de bezorgkosten aan of uit staan.');
     return v;
   }
   if (def.kind === 'type') {
@@ -3654,12 +3659,12 @@ Object.assign(HANDLERS, {
         const row = findRow_('business', order.order_id);
         const set = {};
         updates.forEach(function (u) {
-          set[u.column] = u.field === 'fulfilment' ? (u.to === 'afhalen' ? 'Afhalen' : 'Bezorgen') : u.field === 'deliveryFee' ? (u.to === 'uit' ? 'Ja' : '') : u.to;
+          set[u.column] = u.field === 'fulfilment' ? (u.to === 'afhalen' ? 'Afhalen' : 'Bezorgen') : u.field === 'deliveryFee' || u.field === 'surcharge' ? (u.to === 'uit' ? 'Ja' : '') : u.to;
         });
         // Het bedrag volgt uit de aantallen, bezorgen of afhalen, het moment en het adres. Verandert daar niets aan
         // (alleen de leverdag, een naam, een e-mailadres), dan blijven bedrag en zone staan zoals ze zijn afgesproken:
         // Z26-0022 uit november ging bij een andere leverdag van zone 1 naar zone 3 (Mark, 16 december).
-        const priced = ['withRaisins', 'withoutRaisins', 'fulfilment', 'deliveryMoment', 'address', 'postalCode', 'city', 'deliveryFee']
+        const priced = ['withRaisins', 'withoutRaisins', 'fulfilment', 'deliveryMoment', 'address', 'postalCode', 'city', 'deliveryFee', 'surcharge']
           .some(function (f) { return !!byField[f]; });
         if (priced) {
           const b = readBusiness_().filter(function (x) { return x.id === order.order_id; })[0];
@@ -3671,7 +3676,8 @@ Object.assign(HANDLERS, {
             donation: b.donation,
             // Feestpartner: de feestprijs hoort bij het bedrag.
             pakket: b.pakket, guests: b.guests,
-            noDeliveryFee: byField.deliveryFee ? byField.deliveryFee.to === 'uit' : b.noDeliveryFee
+            noDeliveryFee: byField.deliveryFee ? byField.deliveryFee.to === 'uit' : b.noDeliveryFee,
+            noSurcharge: byField.surcharge ? byField.surcharge.to === 'uit' : b.noSurcharge
           };
           // Een andere plaats kan een andere zone zijn. Blijft de plaats gelijk, dan blijft de zone van de aanvraag
           // staan: die kan van vóór de plaatsenlijst zijn, of door beheer met de klant zijn afgesproken.

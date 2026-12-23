@@ -280,7 +280,7 @@ function BusinessDrawer({ order: b, meta, session, run, onClose }: { order: Busi
             b.fulfilment === "bezorgen"
               ? [
                   ["Dag", longDay(b.date)],
-                  ["Moment", b.moment === "voor10" ? <>{momentLabel[b.moment]}<br /><span className="text-xs text-muted">Laat binnen 2 werkdagen weten of het lukt. Lukt het niet? Haal de toeslag eraf.</span></> : momentLabel[b.moment]],
+                  ["Moment", b.moment === "voor10" ? <>{momentLabel[b.moment]}{b.noSurcharge ? " (toeslag uit)" : ""}<br /><span className="text-xs text-muted">Laat binnen 2 werkdagen weten of het lukt. Lukt het niet? Haal de toeslag eraf.</span></> : momentLabel[b.moment]],
                   ["Adres", <>{b.street}<br />{b.postalCode} {b.city}</>],
                   [
                     "Bezorgkosten",

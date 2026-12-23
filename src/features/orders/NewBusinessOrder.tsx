@@ -190,8 +190,13 @@ export function NewBusinessOrder({ state, session, run, typeField, onDone }: { s
             </p>
           ) : null}
           <Check checked={!!input.noDeliveryFee} onChange={set("noDeliveryFee")}>
-            Bezorgkosten uit: we bezorgen gratis (de toeslag voor vóór 10:00 blijft)
+            Bezorgkosten uit: geen zonetarief en geen kilometers
           </Check>
+          {input.moment === "voor10" ? (
+            <Check checked={!!input.noSurcharge} onChange={set("noSurcharge")}>
+              Toeslag vóór 10:00 uit: wel vóór 10:00 bezorgen, zonder toeslag
+            </Check>
+          ) : null}
         </fieldset>
       ) : null}
 

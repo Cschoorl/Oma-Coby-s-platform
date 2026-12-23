@@ -69,7 +69,7 @@ In de week staat bij zo'n naam een `~`.
 | `src/features/rooster/roster.ts` | dagen, weken, diensten per dag, wie kan, de opmerkingen bij een dienst |
 | `src/features/rooster/RoosterPage.tsx` | de pagina, de week en het slepen |
 | `src/features/rooster/DayPlanner.tsx` | plannen op één dag: diensten, nodig, beschikbaar |
-| `apps-script/Code.gs` | `saveShift`, `removeShift`, `setNeeded`, `readRoster_` |
+| `apps-script/Code.gs` | `saveShift`, `saveShifts`, `removeShift`, `removeShifts`, `setNeeded`, `readRoster_` |
 
 Verandert de vorm van de aanmeldingen, dan is `canDo` de enige plek in het rooster die mee moet.
 

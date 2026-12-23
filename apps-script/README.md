@@ -277,6 +277,17 @@ vrijwilligers op een dienst. Het script bewaart dat op twee plekken:
 Acties (alleen beheer): `saveShift` (inplannen, verplaatsen, tijden wijzigen), `removeShift` en `setNeeded`.
 Zie `docs/rooster.md` voor het scherm.
 
+## Als het druk is: opslaan met een slot
+
+Het script slaat één wijziging tegelijk op (`withLock_`). Komt het slot binnen 20 seconden niet vrij, dan zegt het
+*Het is even druk* en is er niets opgeslagen. Het platform probeert het dan zelf nog twee keer, behalve bij acties die
+eerst mailen. Blijft een antwoord van Google weg, dan gaat alleen een actie opnieuw die twee keer uitvoeren kan zonder
+dat er iets dubbel komt te staan (`mayRetry` in `src/data/backend.ts`). Meer diensten tegelijk gaan in één verzoek:
+`saveShifts` (`shifts`) en `removeShifts` (`ids`); kent het geplaatste script die nog niet, dan één voor één.
+
+Blijft het traag, zet dan de script-eigenschap `STAND_WACHTEN` op `ja`: open platforms lezen de Sheet dan niet meer
+allemaal tegelijk na een wijziging.
+
 ## Printstation (labels vanaf de telefoon naar de DYMO)
 
 Inpakkers ronden af op hun telefoon; de laptop in de loods met de DYMO heeft de pagina **Printstation** open en
@@ -285,12 +296,14 @@ print de labels. Zie `docs/printstation.md` voor het scherm en het klaarzetten v
 - **Tabblad `Printopdrachten`** (maakt het script zelf aan): `id`, `order_id`, `met_dozen`, `zonder_dozen`,
   `aangevraagd_door`, `aangevraagd_op`, `geprint_op`, `geprint_door`, `fout`. Leeg `geprint_op` = wacht op het
   station; `fout` gevuld = printen mislukte daar (de telefoon ziet de reden). Het platform krijgt de laatste 60.
-- **Script-eigenschap `PRINTSTATION`**: `{"name","device","at"}`, de hartslag van het station (elke minuut terwijl
+- **Script-eigenschap `PRINTSTATION`**: `{"name","device","at","ms"}`, de hartslag van het station (elke minuut terwijl
   het aan staat); leeg als het uit staat. *Persoonsgegevens verwijderen* maakt hem ook leeg.
 - Acties (inpakker en beheer): `requestLabels` (`orderId`, `met`, `zonder`, of `items: [...]` voor een hele dag),
   `claimPrintJobs` (`ids`: alleen wat nog niemand nam komt terug, zodat twee stations nooit dubbel printen),
   `setPrintError` (`ids`, `error`; `""` haalt de fout weg), `stationHeartbeat` (`device`) en `stationOff`.
-- Elke actie, ook de hartslag, hoogt de versie op: zo zien telefoons binnen een paar seconden of het station aan staat.
+- Elke actie hoogt de versie op. De hartslag doet dat alleen als het station aangaat (of een ander station het
+  overneemt), niet elke minuut: elke nieuwe versie laat alle open platforms de hele Sheet opnieuw lezen, en dat maakte
+  opslaan zo traag dat het soms mislukte (22 december). De laatste hartslag krijgen de pagina's elke minuut mee.
 
 ## Dagelijkse roostermail aan de planner
 

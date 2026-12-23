@@ -122,7 +122,6 @@ Nog niet getest, omdat laptop en printer er nog niet zijn:
   Chrome die soms kuren heeft; lukt het niet, dan is de volgende stap printen via DYMO's eigen printdienst
   (de "nette variant" uit het onderzoek).
 - **Tegen de echte Google Sheet**: het tabblad wordt aangemaakt, de acties en de hartslag. In de Sheet
-  kan de hartslag elke minuut de versie ophogen; alle open dashboards halen dan de stand opnieuw op.
-  Dat is bewust zo (zo zien telefoons binnen 3 seconden of het station aan staat); valt het op, dan kan
-  de hartslag minder vaak.
+  hoogt de hartslag de versie alleen op als het station aangaat. Valt het uit zonder dat iemand het uitzet,
+  dan zien telefoons dat na hooguit een minuut of vier.
 - Twee printstations tegelijk (zou goed moeten gaan: wie het eerst neemt, print).

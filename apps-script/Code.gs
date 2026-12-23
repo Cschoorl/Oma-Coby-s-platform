@@ -398,6 +398,8 @@ const PERMISSIONS = {
   // Mails everyone who is planned and has not heard yet (Beheer › Rooster).
   notifyPlanned: ['beheer'],
   removeShift: ['beheer'],
+  saveShifts: ['beheer'],
+  removeShifts: ['beheer'],
   setNeeded: ['beheer'],
   wallOfFame: ['public'],
   saveWallEntry: ['beheer'],
@@ -787,8 +789,10 @@ const HANDLERS = {
     const list = (body.assignments || []).filter(function (a) { return a && a.orderId; });
     if (list.length === 0) throw new Error('Niets om in te delen.');
     return withLock_(function () {
+      // One read of the tab for the whole day, not one per bezorging.
+      const table = tabTable_('meta');
       list.forEach(function (a) {
-        findOrCreate_('meta', a.orderId).set({
+        findOrCreate_('meta', a.orderId, table).set({
           bezorger: String(a.courier || '').trim(),
           bijgewerkt_door: String(body.name || ''),
           bijgewerkt_op: now_()
@@ -1293,6 +1297,8 @@ function viewFor_(full, role, name) {
   const lower = String(name || '').toLowerCase();
   return Object.assign({}, full, {
     routes: routes,
+    // Not from the cache: the sign of life of the printstation does not raise the version (stationHeartbeat).
+    printStation: stationInfo_(),
     // Everyone sees who is available when (agenda); contact details only for beheer.
     volunteers: isAdmin ? full.volunteers : full.volunteers.map(function (v) {
       return Object.assign({}, v, { phone: '', email: '', remark: '', address: '' });
@@ -1865,12 +1871,22 @@ function plainText_(v) {
   return typeof v === 'string' && /^[=+\-]/.test(v) ? "'" + v : v;
 }
 
-/** Returns a row handle for the first-column key, creating the row when missing. Call inside withLock_. */
-function findOrCreate_(tab, key) {
+/** A tab with its rows, to find several rows with one read (see findOrCreate_). Call inside withLock_. */
+function tabTable_(tab) {
+  const sheet = sheet_(tab);
+  return { sheet: sheet, values: sheet.getDataRange().getValues() };
+}
+
+/**
+ * Returns a row handle for the first-column key, creating the row when missing. Call inside withLock_.
+ * With `table` (tabTable_) the tab is not read again.
+ */
+function findOrCreate_(tab, key, table) {
   const id = String(key || '').trim();
   if (!id) throw new Error('Ontbrekende sleutel.');
-  const sheet = sheet_(tab);
-  const values = sheet.getDataRange().getValues();
+  const from = table || tabTable_(tab);
+  const sheet = from.sheet;
+  const values = from.values;
   const headers = values[0].map(String);
   let rowIndex = -1;
   for (let i = 1; i < values.length; i++) {
@@ -1909,14 +1925,23 @@ function findOrCreate_(tab, key) {
   };
 }
 
+const LOCK_WAIT_MS = 20000;
+/** The platform recognises this text and tries again by itself (LOCK_BUSY in src/data/backend.ts). */
+const LOCK_BUSY_TEXT = 'Het is even druk: er wordt nog iets anders opgeslagen';
+
+/** One change at a time. Nothing is saved yet when the lock does not come free, so trying again is safe. */
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  if (!lock.tryLock(LOCK_WAIT_MS)) throw new Error(LOCK_BUSY_TEXT + '.');
   try {
     return fn();
   } finally {
-    SpreadsheetApp.flush();
-    lock.releaseLock();
+    // Also when writing fails: a lock that stays put makes everyone else wait.
+    try {
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
   }
 }
 
@@ -1977,9 +2002,8 @@ function appendObject_(tab, obj) {
 /** Like findOrCreate_, but the row must exist. Call inside withLock_. */
 function findRow_(tab, key) {
   const id = String(key || '').trim();
-  const sheet = sheet_(tab);
-  const values = sheet.getDataRange().getValues();
-  for (let i = 1; i < values.length; i++) if (keyOf_(values[i][0]) === id) return findOrCreate_(tab, id);
+  const table = tabTable_(tab);
+  for (let i = 1; i < table.values.length; i++) if (keyOf_(table.values[i][0]) === id) return findOrCreate_(tab, id, table);
   throw new Error('Niet gevonden: ' + id);
 }
 
@@ -3928,15 +3952,17 @@ Object.assign(HANDLERS, {
 // bij de volgende verversing, neemt hem (claimPrintJobs) en print. Alleen wat nog niemand nam komt
 // terug, zodat twee laptops nooit hetzelfde label printen.
 
-/** Script property with the station's last sign of life: {"name","device","at"}; empty when it is off. */
+/** Script property with the station's last sign of life: {"name","device","at","ms"}; empty when it is off. */
 const STATION_PROP = 'PRINTSTATION';
+/** After this long without a sign of life the station counts as off. Same as STATION_ONLINE_MS in station.ts. */
+const STATION_ONLINE_MS = 150000;
 
 function stationInfo_() {
   try {
     const raw = prop_(STATION_PROP);
     if (!raw) return null;
     const info = JSON.parse(raw);
-    return { name: String(info.name || ''), device: String(info.device || ''), at: String(info.at || '') };
+    return { name: String(info.name || ''), device: String(info.device || ''), at: String(info.at || ''), ms: Number(info.ms) || 0 };
   } catch (err) {
     return null;
   }
@@ -3984,8 +4010,12 @@ Object.assign(HANDLERS, {
   stationHeartbeat: function (body) {
     const name = requireName_(body.name);
     const device = String(body.device || '').trim().slice(0, 40);
-    setProp_(STATION_PROP, JSON.stringify({ name: name, device: device, at: now_() }));
-    return bump_();
+    const before = stationInfo_();
+    setProp_(STATION_PROP, JSON.stringify({ name: name, device: device, at: now_(), ms: Date.now() }));
+    // A new version makes every open platform read all tabs again, so only when the station goes on (or is another
+    // one), not every minute. The pages get the last sign of life with their own full refresh (viewFor_).
+    const wasOn = before && before.name === name && before.device === device && Date.now() - before.ms < STATION_ONLINE_MS;
+    return wasOn ? { version: getVersion_() } : bump_();
   },
   stationOff: function (body) {
     requireName_(body.name);
@@ -4697,60 +4727,128 @@ function sortRoster_(table) {
   table.sheet.getRange(2, 1, rows, table.sheet.getLastColumn()).sort([{ column: date + 1, ascending: true }, { column: start + 1, ascending: true }]);
 }
 
+/** A shift as the platform sends it, checked. The volunteer comes as `volunteer`: `name` in a request is who is logged in. */
+function checkShift_(input) {
+  const date = String(input.date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Kies een dag.');
+  const role = String(input.role || '').trim().toLowerCase();
+  if (VOLUNTEER_ROLES.indexOf(role) === -1) throw new Error('Onbekende taak.');
+  const part = String(input.part || '').trim().toLowerCase();
+  if (ROSTER_PARTS.indexOf(part) === -1) throw new Error('Onbekend dagdeel.');
+  const start = rosterTime_(input.start);
+  const end = rosterTime_(input.end);
+  if (!start || !end) throw new Error('Vul de tijden in als 7:00 en 9:30.');
+  const volunteer = String(input.volunteer || '').trim();
+  if (!volunteer) throw new Error('Kies een vrijwilliger.');
+  return {
+    id: String(input.id || '').trim(), date: date, role: role, part: part, start: start, end: end, volunteer: volunteer,
+    location: String(input.location || '').trim(), note: String(input.note || '').trim()
+  };
+}
+
+/**
+ * Writes checked shifts (checkShift_) with one read of the tab. Everything is checked before the first write, so it is
+ * all or nothing. `strict`: a new shift for someone who already stands there is an error instead of skipped.
+ * Call inside withLock_.
+ */
+function saveShifts_(shifts, by, strict) {
+  const table = rosterTable_();
+  const cell = function (row, h) { const c = table.headers.indexOf(h); return c === -1 ? '' : row[c]; };
+  const pad = function (t) { return t.length < 5 ? '0' + t : t; };
+  const keyFor = function (row) {
+    return [dutchDate_(isoDate_(cell(row, 'datum')), CONFIG.SEASON_YEAR), cell(row, 'taak'), cell(row, 'dagdeel'), cell(row, 'vrijwilliger')]
+      .map(function (v) { return String(v).trim().toLowerCase(); }).join('|');
+  };
+  const inTab = table.values.length;
+  const keys = table.values.map(function (row, i) { return i === 0 ? '' : keyFor(row); });
+  const touched = {};
+  let moved = false;
+  shifts.forEach(function (s) {
+    const at = s.id ? rosterIndex_(table, s.id) : -1;
+    const key = [s.date, s.role, s.part, s.volunteer.toLowerCase()].join('|');
+    if (keys.some(function (k, i) { return i > 0 && i !== at && k === key; })) {
+      if (!strict && at === -1) return;
+      throw new Error(s.volunteer + ' staat al op deze dienst.');
+    }
+    const id = !s.id || /^rij-\d+$/.test(s.id) ? 'R' + Utilities.getUuid().slice(0, 8) : s.id;
+    const d = s.date.split('-').map(Number);
+    const values = {
+      id: id, datum: s.date, weekdag: ROSTER_WEEKDAYS[new Date(d[0], d[1] - 1, d[2], 12).getDay()], taak: s.role, dagdeel: s.part,
+      begintijd: pad(s.start), eindtijd: pad(s.end), vrijwilliger: s.volunteer, locatie: s.location,
+      opmerking: s.note, ingepland_door: by, bijgewerkt_op: now_()
+    };
+    // Columns someone added to the tab by hand keep what is in them.
+    const old = at === -1 ? [] : table.values[at];
+    const row = table.headers.map(function (h, i) { return values[h] !== undefined ? values[h] : (old[i] === undefined ? '' : old[i]); });
+    // Only a new day or time changes the order of the tab; a note (ingelicht, definitief) does not.
+    if (at === -1 || dutchDate_(isoDate_(cell(old, 'datum')), CONFIG.SEASON_YEAR) !== s.date || rosterTime_(cell(old, 'begintijd')) !== s.start) moved = true;
+    const index = at === -1 ? table.values.length : at;
+    table.values[index] = row;
+    keys[index] = key;
+    touched[index] = true;
+  });
+  // First the reading is done, then all writing: reading in between makes Sheets work through every write separately.
+  Object.keys(touched).map(Number).forEach(function (i) {
+    const row = table.values[i].map(plainText_);
+    if (i >= inTab) table.sheet.appendRow(row);
+    else table.sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
+  });
+  if (moved) sortRoster_(table);
+}
+
+/** Takes shifts off the tab; an id that is already gone (someone else removed it) is fine. Call inside withLock_. */
+function removeShifts_(ids) {
+  const table = rosterTable_();
+  const seen = {};
+  const rows = ids.map(function (id) { return rosterIndex_(table, String(id || '').trim()); })
+    .filter(function (at) { return at !== -1 && !seen[at] && (seen[at] = true); })
+    // From the bottom up, so the rows above keep their number.
+    .sort(function (a, b) { return b - a; });
+  let left = table.values.length - 1;
+  rows.forEach(function (at) {
+    // Sheets refuses to delete the only row under a frozen header: clear it instead.
+    if (left === 1) table.sheet.getRange(2, 1, 1, table.sheet.getLastColumn()).clearContent();
+    else table.sheet.deleteRow(at + 1);
+    left--;
+  });
+}
+
 Object.assign(HANDLERS, {
   saveShift: function (body) {
     const by = requireName_(body.name);
-    const date = String(body.date || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Kies een dag.');
-    const role = String(body.role || '').trim().toLowerCase();
-    if (VOLUNTEER_ROLES.indexOf(role) === -1) throw new Error('Onbekende taak.');
-    const part = String(body.part || '').trim().toLowerCase();
-    if (ROSTER_PARTS.indexOf(part) === -1) throw new Error('Onbekend dagdeel.');
-    const start = rosterTime_(body.start);
-    const end = rosterTime_(body.end);
-    if (!start || !end) throw new Error('Vul de tijden in als 7:00 en 9:30.');
-    // body.name is who is logged in; the volunteer on the shift comes as body.volunteer.
-    const volunteer = String(body.volunteer || '').trim();
-    if (!volunteer) throw new Error('Kies een vrijwilliger.');
-    const pad = function (t) { return t.length < 5 ? '0' + t : t; };
+    const shift = checkShift_(body);
     return withLock_(function () {
-      const table = rosterTable_();
-      const cell = function (row, h) { const c = table.headers.indexOf(h); return c === -1 ? '' : row[c]; };
-      let id = String(body.id || '').trim();
-      const at = id ? rosterIndex_(table, id) : -1;
-      for (let i = 1; i < table.values.length; i++) {
-        const row = table.values[i];
-        if (i !== at && dutchDate_(isoDate_(cell(row, 'datum')), CONFIG.SEASON_YEAR) === date && String(cell(row, 'taak')).trim().toLowerCase() === role &&
-          String(cell(row, 'dagdeel')).trim().toLowerCase() === part && String(cell(row, 'vrijwilliger')).trim().toLowerCase() === volunteer.toLowerCase()) {
-          throw new Error(volunteer + ' staat al op deze dienst.');
-        }
-      }
-      if (!id || /^rij-\d+$/.test(id)) id = 'R' + Utilities.getUuid().slice(0, 8);
-      const d = date.split('-').map(Number);
-      const values = {
-        id: id, datum: date, weekdag: ROSTER_WEEKDAYS[new Date(d[0], d[1] - 1, d[2], 12).getDay()], taak: role, dagdeel: part,
-        begintijd: pad(start), eindtijd: pad(end), vrijwilliger: volunteer, locatie: String(body.location || '').trim(),
-        opmerking: String(body.note || '').trim(), ingepland_door: by, bijgewerkt_op: now_()
-      };
-      // Columns someone added to the tab by hand keep what is in them.
-      const old = at === -1 ? [] : table.values[at];
-      const row = table.headers.map(function (h, i) { return plainText_(values[h] !== undefined ? values[h] : (old[i] === undefined ? '' : old[i])); });
-      if (at === -1) table.sheet.appendRow(row);
-      else table.sheet.getRange(at + 1, 1, 1, row.length).setValues([row]);
-      sortRoster_(table);
+      saveShifts_([shift], by, true);
+      return bump_();
+    });
+  },
+  /**
+   * Several shifts in one go ("Neem over", ingelicht of definitief voor meer diensten): one time the lock, one time
+   * reading the tab. A new shift for someone who already stands there is skipped: that is what was asked for.
+   */
+  saveShifts: function (body) {
+    const by = requireName_(body.name);
+    const shifts = (body.shifts || []).map(checkShift_);
+    if (shifts.length === 0) throw new Error('Niets om op te slaan.');
+    return withLock_(function () {
+      saveShifts_(shifts, by, false);
       return bump_();
     });
   },
   removeShift: function (body) {
     requireName_(body.name);
     return withLock_(function () {
-      const table = rosterTable_();
-      const at = rosterIndex_(table, String(body.id || '').trim());
-      // Already gone (someone else removed it): nothing to do.
-      if (at === -1) return bump_();
-      // Sheets refuses to delete the only row under a frozen header: clear it instead.
-      if (table.values.length === 2) table.sheet.getRange(2, 1, 1, table.sheet.getLastColumn()).clearContent();
-      else table.sheet.deleteRow(at + 1);
+      removeShifts_([body.id]);
+      return bump_();
+    });
+  },
+  /** Several shifts off the rooster in one go ("Maak leeg"). */
+  removeShifts: function (body) {
+    requireName_(body.name);
+    const ids = body.ids || [];
+    if (ids.length === 0) throw new Error('Niets om weg te halen.');
+    return withLock_(function () {
+      removeShifts_(ids);
       return bump_();
     });
   },

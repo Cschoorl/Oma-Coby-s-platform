@@ -309,6 +309,9 @@ export interface Backend {
   /** Beheer › Rooster: plan someone on a shift, or change a planned shift (day, task, times). */
   saveShift(session: Session, shift: RosterShiftInput): Promise<SavedVersion | void>;
   removeShift(session: Session, id: string): Promise<SavedVersion | void>;
+  /** Several shifts in one request: all or nothing, and the Sheet is locked once. */
+  saveShifts(session: Session, shifts: RosterShiftInput[]): Promise<SavedVersion | void>;
+  removeShifts(session: Session, ids: string[]): Promise<SavedVersion | void>;
   /** Beheer › Rooster: how many people a shift needs, for one or more days at once. */
   setNeeded(session: Session, entries: NeededInput[]): Promise<SavedVersion | void>;
   /** Beheer › Rooster: mails everyone who is planned and has not heard yet, and sets them on ingelicht. */
@@ -379,6 +382,29 @@ export function splitForUrl(text: string, budget: number): string[] {
   return pieces;
 }
 
+/** Another change held the lock of the script too long: our text, and Google's own (Dutch or English) from an older script. */
+const LOCK_BUSY = /^Het is even druk: er wordt nog|time-?out van vergrendeling|lock timeout/i;
+/** These mail before they take the lock: trying again would mail twice. */
+const MAILS_FIRST = new Set(["sendConfirmation", "notifyPlanned"]);
+/** Doing these twice gives the same as once, so they may go again when the answer got lost on the way. */
+const REPEATABLE = new Set(["geocode", "assignCourier", "assignCouriers", "computeRoute", "saveShift", "saveShifts", "removeShift", "removeShifts", "setNeeded", "setDelivered"]);
+/** Pauses before the second and the third try. */
+const RETRY_AFTER_MS = [1500, 4000];
+
+/** The live script does not know this action yet: the platform goes live by itself, Code.gs is pasted by hand. */
+const isUnknownAction = (err: unknown) => err instanceof Error && err.message.startsWith("Onbekende actie");
+
+/** No (readable) answer from Google: offline, or Google had too many requests at once. */
+class NoAnswerError extends Error {}
+
+/** May this request go once more after this error? Only when that can never do something twice. */
+export function mayRetry(action: string, payload: Record<string, unknown>, error: unknown): boolean {
+  // A shift typed into the Sheet goes by its row number ("rij-7"). Once saved or removed, that number is another row.
+  if (error instanceof NoAnswerError) return REPEATABLE.has(action) && !/"rij-\d+"/.test(JSON.stringify(payload));
+  // Waiting for the lock failed, so nothing was saved yet.
+  return error instanceof Error && LOCK_BUSY.test(error.message) && !MAILS_FIRST.has(action);
+}
+
 function createAppsScriptBackend(url: string): Backend {
   const urlFor = (json: string) => `${url}${url.includes("?") ? "&" : "?"}p=${encodeURIComponent(json)}`;
 
@@ -398,7 +424,20 @@ function createAppsScriptBackend(url: string): Backend {
     if (!body.ok) throw new Error(body.error ?? "Onbekende fout.");
   }
 
+  /** One request; tries again by itself when the Sheet was busy or the answer got lost (see mayRetry). */
   async function call<T>(action: string, payload: Record<string, unknown>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await callOnce<T>(action, payload);
+      } catch (err) {
+        if (attempt >= RETRY_AFTER_MS.length || !mayRetry(action, payload, err)) throw err;
+        // A bit of chance, so two people who were in each other's way do not meet again.
+        await new Promise((done) => setTimeout(done, RETRY_AFTER_MS[attempt] * (0.75 + Math.random() / 2)));
+      }
+    }
+  }
+
+  async function callOnce<T>(action: string, payload: Record<string, unknown>): Promise<T> {
     const json = JSON.stringify({ action, ...payload });
     // Requests go as GET (?p=...): a POST may arrive at the script as an empty GET after Google's redirects,
     // a GET never does. A request too long for one URL goes in parts that the script puts back together;
@@ -422,9 +461,14 @@ function createAppsScriptBackend(url: string): Backend {
       }
     } catch (err) {
       if (err instanceof Error && !(err instanceof TypeError)) throw err;
-      throw new Error("Geen verbinding met de Google Sheet. Controleer je internet en of de web-app op toegang \"Iedereen\" staat.");
+      // Logging in is where a wrong setup shows; later on it is the connection, or Google being busy.
+      throw new NoAnswerError(
+        action === "login"
+          ? "Geen verbinding met de Google Sheet. Controleer je internet en of de web-app op toegang \"Iedereen\" staat."
+          : "De Google Sheet antwoordt niet. Controleer je internet en probeer het over een minuut opnieuw."
+      );
     }
-    if (!response.ok) throw new Error(`De Google Sheet gaf een fout (${response.status}).`);
+    if (!response.ok) throw new NoAnswerError(`De Google Sheet gaf een fout (${response.status}).`);
     let body: { ok: boolean; data?: T; error?: string; message?: string };
     try {
       body = await response.json();
@@ -670,11 +714,35 @@ function createAppsScriptBackend(url: string): Backend {
       const { name, ...rest } = shift;
       return call<SavedVersion>("saveShift", withSession(session, { ...rest, volunteer: name }));
     },
+    async saveShifts(session, shifts) {
+      if (shifts.length === 1) return this.saveShift(session, shifts[0]);
+      try {
+        return await call<SavedVersion>("saveShifts", withSession(session, { shifts: shifts.map(({ name, ...rest }) => ({ ...rest, volunteer: name })) }));
+      } catch (err) {
+        if (!isUnknownAction(err)) throw err;
+      }
+      // The live script is from before 22 december: one by one.
+      let saved: SavedVersion | void = undefined;
+      for (const shift of shifts) saved = await this.saveShift(session, shift);
+      return saved;
+    },
     async notifyPlanned(session, ids) {
       return call<NotifyResult>("notifyPlanned", withSession(session, ids?.length ? { ids } : {}));
     },
     async removeShift(session, id) {
       return call<SavedVersion>("removeShift", withSession(session, { id }));
+    },
+    async removeShifts(session, ids) {
+      if (ids.length === 1) return this.removeShift(session, ids[0]);
+      try {
+        return await call<SavedVersion>("removeShifts", withSession(session, { ids }));
+      } catch (err) {
+        if (!isUnknownAction(err)) throw err;
+      }
+      let saved: SavedVersion | void = undefined;
+      // From the bottom of the tab up: a shift without an id goes by its row number.
+      for (const id of [...ids].reverse()) saved = await this.removeShift(session, id);
+      return saved;
     },
     async setNeeded(session, entries) {
       return call<SavedVersion>("setNeeded", withSession(session, { entries }));
@@ -1814,6 +1882,12 @@ function createDemoBackend(notice?: string): Backend {
         if (at === -1) store.roster.push(saved);
         else store.roster[at] = saved;
       });
+    },
+    async saveShifts(session, shifts) {
+      for (const shift of shifts) await this.saveShift(session, shift);
+    },
+    async removeShifts(session, ids) {
+      for (const id of ids) await this.removeShift(session, id);
     },
     async notifyPlanned(_session, ids) {
       await delay(400);

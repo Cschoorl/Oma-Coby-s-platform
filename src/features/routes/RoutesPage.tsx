@@ -67,9 +67,8 @@ export function RoutesPage({ state, session, run, isDemo }: RoutesPageProps) {
 
   /** Saves rooster shifts; they show at once, like on the Rooster. */
   function saveShifts(shifts: RosterShiftInput[]) {
-    for (const shift of shifts) {
-      run(() => backend.saveShift(session, shift), patches.rosterSave(shift, session.name)).catch((err) => setError(err instanceof Error ? err.message : "Rooster bijwerken mislukt."));
-    }
+    if (shifts.length === 0) return;
+    run(() => backend.saveShifts(session, shifts), patches.rosterSave(shifts, session.name)).catch((err) => setError(err instanceof Error ? err.message : "Rooster bijwerken mislukt."));
   }
 
   async function assign(order: Order, courier: string) {

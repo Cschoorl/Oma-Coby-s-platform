@@ -54,6 +54,8 @@ export interface Order {
   deliveryArea?: string;
   /** Zakelijk: beheer heeft de bezorgkosten uitgezet. */
   noDeliveryFee?: boolean;
+  /** Zakelijk: beheer heeft de toeslag voor vóór 10:00 uitgezet. */
+  noSurcharge?: boolean;
   /** E.g. "tussen 9:00 en 12:30 uur". */
   deliveryMoment?: string;
 }

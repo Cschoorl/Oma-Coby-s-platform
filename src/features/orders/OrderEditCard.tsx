@@ -19,7 +19,7 @@ interface OrderEditCardProps {
 
 type Draft = Record<OrderField, string>;
 
-const FIELDS: OrderField[] = ["type", "locationName", "withRaisins", "withoutRaisins", "deliveryDate", "fulfilment", "deliveryMoment", "pickupLocation", "address", "postalCode", "city", "deliveryFee", "email", "amount"];
+const FIELDS: OrderField[] = ["type", "locationName", "withRaisins", "withoutRaisins", "deliveryDate", "fulfilment", "deliveryMoment", "pickupLocation", "address", "postalCode", "city", "deliveryFee", "surcharge", "email", "amount"];
 
 /** The moments a business order can have (same as the order form). Vóór 9:00 bieden we niet aan; alleen een oude aanvraag houdt hem. */
 const BUSINESS_MOMENTS = [momentLabel.regulier, momentLabel.voor10];
@@ -60,7 +60,7 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
       : "",
     changed.has("deliveryDate") && courier ? `${courier} is ingedeeld voor de oude dag; die indeling vervalt.` : "",
     route && changes.some((c) => ROUTE_FIELDS.includes(c.field)) ? `De route van ${route.courier} klopt daarna niet meer: bereken hem opnieuw op Routes.` : "",
-    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment") || changed.has("address") || changed.has("postalCode") || changed.has("city") || changed.has("deliveryFee"))
+    business && (countsChanged || changed.has("fulfilment") || changed.has("deliveryMoment") || changed.has("address") || changed.has("postalCode") || changed.has("city") || changed.has("deliveryFee") || changed.has("surcharge"))
       ? "Het bedrag van deze zakelijke bestelling wordt opnieuw berekend."
       : "",
     order.amount !== undefined && !business && countsChanged && !changed.has("amount") ? "Het bedrag verandert niet vanzelf: pas het hieronder aan als dat nodig is." : ""
@@ -200,7 +200,23 @@ export function OrderEditCard({ order, state, session, run, onClose }: OrderEdit
                 ["uit", "Uit, gratis bezorgen"]
               ]}
             />
-            <p className="text-xs text-muted">Uit: geen zonetarief en geen kilometers. De toeslag voor vóór 10:00 blijft; die haal je eraf met het bezorgmoment.</p>
+            <p className="text-xs text-muted">Uit: geen zonetarief en geen kilometers. De toeslag voor vóór 10:00 zet je hieronder apart uit.</p>
+          </div>
+        ) : null}
+
+        {business && draft.fulfilment === "bezorgen" && draft.deliveryMoment === momentLabel.voor10 ? (
+          <div className={`grid gap-1 rounded-lg text-sm ${mark("surcharge")}`}>
+            <span className="text-muted">Toeslag vóór 10:00</span>
+            <Segmented
+              label="Toeslag vóór 10:00"
+              value={draft.surcharge as "aan" | "uit"}
+              onChange={set("surcharge")}
+              options={[
+                ["aan", "Rekenen"],
+                ["uit", "Uit, geen toeslag"]
+              ]}
+            />
+            <p className="text-xs text-muted">Uit: de bestelling blijft vóór 10:00 voor de bakker en Routes, alleen zonder toeslag.</p>
           </div>
         ) : null}
 
